@@ -781,6 +781,20 @@ bullet's design rationale is in its PR:
   synthesized `@page` stylesheet. The old flat model and engine are deleted.
 - **DOCX fidelity**: lists/numbering, tables, images, headers/footers, and multi-section documents.
   Lowering lets most of these reuse the CSS engine's existing vocabulary.
+- **Word line spacing** (`ComputedStyle.FontLineMetrics`, `font.Face.LineMetrics`,
+  `docx-line-spacing` golden): a DOCX line is measured as Word measures it, not as a CSS line. A
+  single line is the largest font line metric on it: the GDI text metrics, usWinAscent plus the
+  external leading max(0, hhea.lineGap − ((winAscent + winDescent) − (hhea.ascender −
+  hhea.descender))) above the baseline and usWinDescent below (Arial and Times New Roman 1.15 em,
+  Courier New 1.133 em). `auto` multiplies that single line with the extra space below the text;
+  `exact` and a winning `atLeast` bottom-align the text in the given height. A bundled substitute
+  reports the metrics of the font it is metric-compatible with (Heros as Arial, Termes as Times
+  New Roman, Inconsolata as Courier New); a real face (provider, `@font-face`, installed) its own.
+  An empty paragraph is one line of its style's font. Matched against WordCraft's PDFs to 0.01pt
+  for single, 1.1, 1.5, double, exact, at-least, 20pt, serif, mono, empty paragraphs and space
+  after. Before, `auto` multiplied a 16pt default font size (the paragraph box never got the run's
+  size) and "single" was the glyph extent × 1.15, so a 10pt line was 16–16.5pt instead of 11.5pt.
+  The paragraph mark's own `w:rPr` is not modelled, so an empty paragraph takes the style's font.
 
 **HTML/DOCX → PDF writer** (`pkg/internal/pdfwrite`, `WritePDF`):
 

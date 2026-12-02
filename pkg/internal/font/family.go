@@ -82,6 +82,9 @@ type Face struct {
 	cbdt *cbdtTable
 	// numGlyphs is needed to index sbix's per-strike offset array.
 	numGlyphs int
+	// lineAscent/lineDescent are the Word line metrics in em (see LineMetrics);
+	// zero when the program carries none.
+	lineAscent, lineDescent float64
 }
 
 // ColorBitmapFor returns the colour BITMAP for glyph gid at the given em size, or
@@ -157,13 +160,18 @@ func LoadStandard(family string, style Style) (*Face, bool) {
 		return nil, false
 	}
 	names := prog.nameToGID()
-	return &Face{
+	f := &Face{
 		prog:     prog,
 		names:    names,
 		aglGIDs:  aglRuneGIDs(names),
 		progData: sub.Data,
 		progKind: programKindFromStandard(sub.Kind),
-	}, true
+	}
+	f.setLineMetrics(sub.Data)
+	if sub.LineAscent > 0 {
+		f.lineAscent, f.lineDescent = sub.LineAscent, sub.LineDescent
+	}
+	return f, true
 }
 
 // LoadScriptFallback returns a Face covering r for a rune the requested family
@@ -184,13 +192,18 @@ func LoadScriptFallback(r rune, style Style) (*Face, bool) {
 		return nil, false
 	}
 	names := prog.nameToGID()
-	return &Face{
+	f := &Face{
 		prog:     prog,
 		names:    names,
 		aglGIDs:  aglRuneGIDs(names),
 		progData: sub.Data,
 		progKind: programKindFromStandard(sub.Kind),
-	}, true
+	}
+	f.setLineMetrics(sub.Data)
+	if sub.LineAscent > 0 {
+		f.lineAscent, f.lineDescent = sub.LineAscent, sub.LineDescent
+	}
+	return f, true
 }
 
 // programKindFromStandard maps a bundled substitute's Kind to a ProgramKind so the
