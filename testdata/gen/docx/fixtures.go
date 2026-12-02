@@ -90,6 +90,14 @@ var Core = []CoreFixture{
 		Build: headerFooterDocx,
 	},
 	{
+		Name: "page-fields",
+		Desc: "three pages whose footer reads \"Page PAGE of NUMPAGES\" (complex fields, the result " +
+			"spread over runs) and whose header carries a roman PAGE as w:fldSimple; the stored " +
+			"results say 9 and must not show",
+		Pages: 3,
+		Build: pageFieldsDocx,
+	},
+	{
 		Name:  "footnote",
 		Desc:  "a footnote reference (superscript marker) with a parsed note",
 		Pages: 1,
@@ -363,6 +371,43 @@ func headerFooterDocx() []byte {
 	ftr := `<?xml version="1.0"?><w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">` +
 		para("", "center", "Page footer") + `</w:ftr>`
 	return New().SetDocument(doc).
+		AddPart("header1.xml", ctHeader, hdr).
+		AddPart("footer1.xml", ctFooter, ftr).
+		AddRel("rId10", relHeader, "header1.xml", "").
+		AddRel("rId11", relFooter, "footer1.xml", "").
+		Bytes()
+}
+
+// pageFieldsDocx exercises page-number fields end to end. Every stored result is
+// a stale "9", so a page showing 9 shows the stored result rather than the
+// recomputed number. The body's own PAGE field and the DATE field keep their
+// stored results (no page is known for the body; DATE is not recomputed).
+func pageFieldsDocx() []byte {
+	fld := func(code, rPr string, result ...string) string {
+		run := func(inner string) string { return `<w:r><w:rPr>` + rPr + `</w:rPr>` + inner + `</w:r>` }
+		out := run(`<w:fldChar w:fldCharType="begin"/>`) +
+			run(`<w:instrText xml:space="preserve">`+code+`</w:instrText>`) +
+			run(`<w:fldChar w:fldCharType="separate"/>`)
+		for _, r := range result {
+			out += run(`<w:t>` + r + `</w:t>`)
+		}
+		return out + run(`<w:fldChar w:fldCharType="end"/>`)
+	}
+	pageBreak := `<w:p><w:r><w:br w:type="page"/></w:r></w:p>`
+	body := para("", "", "Page one. The footer below counts this page and the total.") + pageBreak +
+		para("", "", "Page two.") + pageBreak +
+		`<w:p><w:r><w:t xml:space="preserve">Page three. A PAGE field in the body keeps its stored result: </w:t></w:r>` +
+		fld(" PAGE ", "", "9") + `</w:p>`
+	hdr := `<?xml version="1.0"?><w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">` +
+		`<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t xml:space="preserve">Chapter </w:t></w:r>` +
+		`<w:fldSimple w:instr=" PAGE \* ROMAN \* MERGEFORMAT "><w:r><w:t>IX</w:t></w:r></w:fldSimple></w:p></w:hdr>`
+	ftr := `<?xml version="1.0"?><w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">` +
+		`<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t xml:space="preserve">Page </w:t></w:r>` +
+		fld(" PAGE ", "<w:b/>", "9") + `<w:r><w:t xml:space="preserve"> of </w:t></w:r>` +
+		fld(" NUMPAGES \\* Arabic ", `<w:color w:val="C00000"/>`, "9", "9") +
+		`<w:r><w:t xml:space="preserve"> · printed </w:t></w:r>` + fld(" DATE ", "", "2 December 2026") +
+		`</w:p></w:ftr>`
+	return New().SetDocument(docOpenR+body+docCloseHF).
 		AddPart("header1.xml", ctHeader, hdr).
 		AddPart("footer1.xml", ctFooter, ftr).
 		AddRel("rId10", relHeader, "header1.xml", "").

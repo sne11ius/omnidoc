@@ -9,8 +9,11 @@
 // tests):
 //
 //   - a Target-only external Hyperlink gains an allocated relationship id;
-//   - a Run carries text OR a break/reference (the parser splits combined
-//     runs into that shape, so parse-shaped documents round-trip literally);
+//   - a Run carries text OR a break/reference/field delimiter/field code (the
+//     parser splits combined runs into that shape, so parse-shaped documents
+//     round-trip literally);
+//   - a w:fldSimple reads as the equivalent complex field (Run.FieldChar) and
+//     is written in that form;
 //   - a table cell always holds at least one block (an empty paragraph is
 //     added on write — OOXML requires it);
 //   - a zero SectionProps means Word's Letter defaults (what the parser
@@ -25,7 +28,8 @@
 // shading, header rows, widths, fixed layout), tracked changes (w:ins/w:del
 // containers and rPr/pPr/tcPr property-change before-states, cell ins/del
 // marks), comments (part + range markers + reference runs), footnotes and
-// endnotes, headers and footers, multi-section geometry, numbering
+// endnotes, headers and footers, fields (delimiters, code, lock; the stored
+// result as ordinary runs), multi-section geometry and page numbering, numbering
 // definitions (formats, level text, level indents, start/override values),
 // the style table, embedded media, and verbatim customXml parts
 // (Document.ExtraParts — the escape hatch for app-owned data). Unknown

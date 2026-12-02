@@ -254,8 +254,9 @@ bullet's design rationale is in its PR:
   `fragmentpage.go`+`marginbox.go`, `WithDefaultPaged`): `@page` size, margins, named and pseudo
   pages, and the 16 margin boxes; `break-inside`; widows and orphans via mid-block line
   fragmentation; running headers and footers with page counters; `@page marks`/`bleed`;
-  `string-set`/`string()`; `position: running()`/`content: element()`; and named-page multi-width
-  reflow. Margin boxes inherit font family, size, weight, style and color from the root element;
+  `string-set`/`string()`; `position: running()`/`content: element()`, where a running element's
+  text leaf can depend on the page (`cssbox.Box.PageText`, resolved for each page it is painted on;
+  the DOCX header/footer page fields use it); and named-page multi-width reflow. Margin boxes inherit font family, size, weight, style and color from the root element;
   their own declarations override. `@page`-level font declarations are not applied. The html/body
   wrapper's border and background are one box sliced across pages on both the single-geometry and
   the named-page paths: the top edge (with the wrapper's top padding) on the first page only, the
@@ -781,6 +782,21 @@ bullet's design rationale is in its PR:
   synthesized `@page` stylesheet. The old flat model and engine are deleted.
 - **DOCX fidelity**: lists/numbering, tables, images, headers/footers, and multi-section documents.
   Lowering lets most of these reuse the CSS engine's existing vocabulary.
+- **Fields and page numbers** (`pkg/docx` `Run.FieldChar`/`InstrText`/`FieldLock`,
+  `SectionProps.PgNumStart`/`PgNumFmt`; `pkg/internal/cssbox/field.go`; `page-fields` golden):
+  complex fields and `w:fldSimple` (read as the equivalent complex field) parse and write back.
+  Rendering shows a field's stored result, which is what Word shows for a field it does not
+  recompute, and never its code, also when a field is nested in another field's code. In the
+  default header and footer, `PAGE`, `NUMPAGES` and `SECTIONPAGES` are recomputed for every page
+  and styled like their stored result (like their code under `\* CHARFORMAT`). Formats: `\* Arabic`,
+  `ArabicDash`, `roman`/`ROMAN`, `alphabetic`/`ALPHABETIC` (Word's aa, bb, not CSS's aa, ab), the
+  text-case switches, and `w:pgNumType` `w:start` and `w:fmt` (decimal, upper and lower Roman and
+  letter, `numberInDash`, `decimalZero`) for `PAGE`. A locked field (`w:fldLock`) keeps its stored
+  result. These degrade **silently**, as the DOCX path has no logger: a page field in the body keeps
+  its stored result; other `\*` number formats show Arabic digits, a `\#` picture is ignored, and
+  other `w:fmt` values show decimal; and since pagination is not split by section, the first
+  section's start numbers the whole document, a later section's restart is not applied, and
+  `SECTIONPAGES` is the document's page count (exact for one section). See BACKLOG M6–M8.
 
 **HTML/DOCX → PDF writer** (`pkg/internal/pdfwrite`, `WritePDF`):
 
