@@ -766,7 +766,9 @@ bullet's design rationale is in its PR:
 
 - **Parse + cascade** (`pkg/docx`, `pkg/internal/style`): the ZIP/OPC container, `document.xml`
   (paragraphs, runs, `w:t`/`w:br`/`w:tab`), run and paragraph properties, section geometry
-  (`w:sectPr`), and the full `docDefaults → basedOn → direct` cascade.
+  (`w:sectPr`), and the full `docDefaults → basedOn → direct` cascade. A run's character style
+  (`w:rStyle`, down its own `basedOn` chain) layers between the paragraph style and the run's
+  direct properties.
 - **Zip bombs are bounded in aggregate, not just per part** (`maxTotalPartBytes`, 512 MiB; the same
   budget in `pkg/internal/epub`): both readers already capped each part at 256 MiB, but both do bulk reads —
   `word/media/*` for DOCX, every container entry for EPUB — so N parts each just under the per-part

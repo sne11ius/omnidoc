@@ -121,3 +121,22 @@ func TestDefaultsWhenNoStyles(t *testing.T) {
 		t.Errorf("default color = %v, want opaque black", eff.Color)
 	}
 }
+
+// TestCharacterStyleCascade pins w:rStyle's place in the run cascade: over the
+// paragraph style, under direct formatting, and down its own basedOn chain.
+func TestCharacterStyleCascade(t *testing.T) {
+	d := &docx.Document{Styles: &docx.Styles{ByID: map[string]*docx.Style{
+		"Body": {ID: "Body", Type: "paragraph", Run: docx.RunProps{SizeHalfPts: 20, HasSize: true, Bold: true, HasBold: true}},
+		"Link": {ID: "Link", Type: "character", Run: docx.RunProps{Underline: true, HasUnderline: true, Bold: false, HasBold: true}},
+		"Emph": {ID: "Emph", Type: "character", BasedOn: "Link", Run: docx.RunProps{Italic: true, HasItalic: true}},
+	}}}
+	r := NewResolver(d, nil)
+	para := docx.ParagraphProps{StyleID: "Body"}
+	got := r.EffectiveRun(para, docx.RunProps{StyleID: "Emph"})
+	if !got.Underline || !got.Italic || got.Bold || got.SizePt != 10 || got.StyleID != "Emph" {
+		t.Errorf("Emph run = %+v, want underline (basedOn Link) + italic, bold off over the paragraph style, 10pt kept", got)
+	}
+	if got := r.EffectiveRun(para, docx.RunProps{StyleID: "Link", Underline: false, HasUnderline: true}); got.Underline {
+		t.Error("direct w:u=none lost to the character style")
+	}
+}
