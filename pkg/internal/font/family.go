@@ -210,15 +210,12 @@ func programKindFromStandard(k standard.Kind) ProgramKind {
 // with the Y axis pointing up (1.0 == 1 em); it is nil for a missing, empty, or
 // whitespace glyph (a space has an advance but no outline). advanceEm is the
 // horizontal advance in em units. ok is false when the face has no glyph mapped
-// for r, in which case the caller should skip it (advancing nothing).
+// for r: the caller then falls back per character to another face, and only after
+// that to SyntheticBullet or .notdef.
 func (f *Face) Glyph(r rune) (outline *render.Path, advanceEm float64, ok bool) {
 	gid, ok := f.gidForRune(r)
 	if !ok {
-		// The face has no glyph for r. If r is a list-marker bullet, synthesize its
-		// geometry so the marker renders anyway (the bundled substitutes lack ▪ and
-		// other bullet code points); browsers likewise paint markers as shapes, not
-		// font glyphs. Any other missing rune is skipped by the caller.
-		return syntheticBullet(r)
+		return nil, 0, false
 	}
 	adv, _ := f.prog.advanceEm(gid)
 	return f.prog.outline(gid), adv, true

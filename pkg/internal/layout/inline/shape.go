@@ -610,6 +610,15 @@ func ShapeContext(ctx context.Context, faces *layoutfont.FaceCache, runs []Run, 
 						}
 					}
 				}
+				if !ok {
+					// No face draws it. A bullet character still gets its marker
+					// geometry, in the run's face metrics, rather than .notdef. This
+					// comes after fallback so a font that draws ■ at its real size
+					// wins over the bullet-sized shape.
+					if o, a, sOK := pkgfont.SyntheticBullet(rn); sOK {
+						outline, advEm, ok = o, a, true
+					}
+				}
 				// missing marks a rune NO face could map AND that would have drawn ink.
 				// Two very different cases hide behind an unmapped rune:
 				//
