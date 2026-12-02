@@ -313,6 +313,8 @@ type CellMargins struct {
 type RowProps struct {
 	IsHeader  bool  // w:tblHeader
 	HeightDxa Twips // w:trHeight
+	// CantSplit keeps the row's content on one page (w:cantSplit).
+	CantSplit bool
 }
 
 // CellProps holds cell-level properties (w:tcPr).
@@ -540,6 +542,13 @@ type ParagraphProps struct {
 	// a direct value can override the one a style supplies.
 	OutlineLvl    int
 	HasOutlineLvl bool
+	// KeepNext keeps the paragraph on the page of the next one's first lines
+	// (w:keepNext); KeepLines keeps all its lines on one page (w:keepLines);
+	// WidowControl (w:widowControl) forbids a single first or last line on a
+	// page, and is on when unset anywhere in the cascade, as in Word. Has* mark
+	// each set.
+	KeepNext, KeepLines, WidowControl          bool
+	HasKeepNext, HasKeepLines, HasWidowControl bool
 	// Borders are the paragraph borders (w:pBdr), or nil when unset. Each edge
 	// cascades on its own: a zero-value edge inherits from the style chain.
 	Borders *BoxBorders

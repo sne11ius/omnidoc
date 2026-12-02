@@ -75,10 +75,23 @@ func lowerTable(tb *docx.Table, r *style.Resolver, num *docx.Numbering, rels map
 		}
 		return w
 	}
+	// The leading w:tblHeader rows form the table's header group, which the
+	// paginator repeats at the top of every page the table continues on, as Word
+	// does. A header row after a body row is an ordinary row (Word repeats only the
+	// leading run).
+	var header *lcssbox.Box
 	for ri := range tb.Rows {
+		row := tb.Rows[ri]
 		rowBox := &lcssbox.Box{
 			Kind: lcssbox.BoxBlock, Display: lcssbox.DisplayTableRow, Formatting: lcssbox.TableFC,
 			Style: gcss.InitialStyle(),
+		}
+		// A row whose paragraphs keep with the next one stays on the page of the
+		// row below (Word's way to keep a table together), and a w:cantSplit row
+		// keeps its content on one page; both are carried by the row's cells.
+		keepNext := false
+		for _, i := range rows[ri] {
+			keepNext = keepNext || cellKeepsWithNext(cells[i].cell, r.WithTableLayer(cells[i].cf.Para, cells[i].cf.Run))
 		}
 		for _, i := range rows[ri] {
 			p := cells[i]
@@ -109,8 +122,25 @@ func lowerTable(tb *docx.Table, r *style.Resolver, num *docx.Numbering, rels map
 			if tb.Rows[ri].Props.IsHeader {
 				cellBox.Style.Bold = true
 			}
+			if keepNext {
+				cellBox.Style.BreakAfter = "avoid"
+			}
+			if row.Props.CantSplit {
+				cellBox.Style.BreakInside = "avoid"
+			}
 			cellBox.Children = lowerBlocks(p.cell.Blocks, r.WithTableLayer(p.cf.Para, p.cf.Run), num, rels, newListCounter(), pn)
 			rowBox.Children = append(rowBox.Children, cellBox)
+		}
+		if row.Props.IsHeader && ri == headerRows(header) {
+			if header == nil {
+				header = &lcssbox.Box{
+					Kind: lcssbox.BoxBlock, Display: lcssbox.DisplayTableHeaderGroup, Formatting: lcssbox.TableFC,
+					Style: gcss.InitialStyle(),
+				}
+				table.Children = append(table.Children, header)
+			}
+			header.Children = append(header.Children, rowBox)
+			continue
 		}
 		table.Children = append(table.Children, rowBox)
 	}
@@ -125,6 +155,25 @@ func edgeWidth(e docx.Border) float64 {
 	}
 	_, factor, _ := borderCSS(e.Style)
 	return float64(e.SizeEighthPt) / 8 * factor
+}
+
+// headerRows is the number of rows in the header group so far (0 for none).
+func headerRows(header *lcssbox.Box) int {
+	if header == nil {
+		return 0
+	}
+	return len(header.Children)
+}
+
+// cellKeepsWithNext reports whether any paragraph directly in the cell has
+// w:keepNext in effect, resolved through the cell's table-style layer (r).
+func cellKeepsWithNext(c *docx.TableCell, r *style.Resolver) bool {
+	for _, b := range c.Blocks {
+		if b.Paragraph != nil && r.EffectiveParagraph(b.Paragraph.Props).KeepNext {
+			return true
+		}
+	}
+	return false
 }
 
 // cellKey identifies a cell by (rowIndex, cellIndexInRow) for the rowspan map.

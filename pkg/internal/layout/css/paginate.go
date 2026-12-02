@@ -503,40 +503,6 @@ func bucketBlocksGrowing(blocks []*Fragment, pageH, cbWidth, wrapperBottom float
 		}
 		reserve := reserveAt()
 		overflow := len(cur.blocks) > 0 && (b.Y+b.H+reserve)-cur.top > pageH
-		// break-*: avoid keep-together (CSS Fragmentation §4.2): when an UNFORCED
-		// (overflow) break would land between the previous block and b, but that join is
-		// bound by break-after: avoid (on the previous block) or break-before: avoid (on
-		// b), keep them together by carrying the previous block — AND any further
-		// avoid-bound blocks immediately preceding it (the maximal contiguous avoid-bound
-		// run ending at the previous block) — onto b's new page, provided the whole run
-		// plus b then fits a page (else the avoid is dropped, logged, and the plain
-		// overflow break stands). A forced break always wins over avoid (CSS), so this
-		// applies only to overflow. The keep is CHAIN-AWARE: a run of length 1 is the
-		// pairwise heading+paragraph case; a longer chain (e.g. heading + sub-heading +
-		// paragraph) moves whole. At least one block is always left on the current page
-		// (runStart >= 1), so this never empties the page it breaks from.
-		if overflow && !forcedBefore && len(cur.blocks) >= 2 && prevBlock != nil && breakAvoidBetween(prevBlock, b) {
-			// Collect the maximal contiguous run at the end of cur whose internal joins are
-			// all avoid-bound AND whose last member is avoid-bound to b (already true).
-			runStart := len(cur.blocks) - 1
-			for runStart > 0 && breakAvoidBetween(cur.blocks[runStart-1], cur.blocks[runStart]) {
-				runStart--
-			}
-			// Leave at least one block on the current page (else this becomes a plain move).
-			if runStart >= 1 {
-				run := cur.blocks[runStart:]
-				if fitsRunWith(run, b, pageH) {
-					moved := append([]*Fragment(nil), run...)
-					cur.blocks = cur.blocks[:runStart]
-					buckets = append(buckets, cur)
-					cur = pageBucket{top: moved[0].Y - usedTopMargin(moved[0], cbWidth)}
-					cur.blocks = append(cur.blocks, moved...)
-					overflow = false
-				} else {
-					logf("css pagination: break-*: avoid chain could not be kept together (exceeds a page); breaking")
-				}
-			}
-		}
 		// Widows/orphans line splitting on an OVERFLOW of an already-occupied page (CSS
 		// Fragmentation §4): when an unforced break would push a line-splittable block
 		// whole to the next page but PART of it fits on the current page, split it at a
@@ -581,6 +547,47 @@ func bucketBlocksGrowing(blocks []*Fragment, pageH, cbWidth, wrapperBottom float
 				continue
 			}
 			// res.head==nil ⇒ move whole (widows/orphans can't be met): fall through.
+		}
+		// break-*: avoid keep-together (CSS Fragmentation §4.2). An avoid hint forbids
+		// only the break BETWEEN the previous block and b: when b is splittable and the
+		// widows/orphans split above put its first lines on this page, the break fell
+		// inside b and the avoid is already honoured (a heading stays with the opening
+		// lines of its paragraph, as browsers and Word do). Here b would move whole, so
+		// an UNFORCED break would land between them: carry the previous block — AND any
+		// further avoid-bound blocks immediately preceding it (the maximal contiguous
+		// avoid-bound run) — onto b's new page, and process b again there (it may split
+		// on that page). The run must fit a page: with b, when b cannot split; alone,
+		// when b can (its tail flows on). Otherwise the avoid is dropped, logged, and the
+		// plain overflow break stands. A forced break always wins over avoid (CSS). The
+		// keep is CHAIN-AWARE: a run of length 1 is the pairwise heading+paragraph case;
+		// a longer chain (heading + sub-heading + paragraph) moves whole. At least one
+		// block is always left on the current page (runStart >= 1), so this never empties
+		// the page it breaks from — and a carried run, alone on its new page, cannot be
+		// carried again.
+		if overflow && !forcedBefore && len(cur.blocks) >= 2 && prevBlock != nil && breakAvoidBetween(prevBlock, b) {
+			runStart := len(cur.blocks) - 1
+			for runStart > 0 && breakAvoidBetween(cur.blocks[runStart-1], cur.blocks[runStart]) {
+				runStart--
+			}
+			if runStart >= 1 {
+				run := cur.blocks[runStart:]
+				fits := fitsRunWith(run, b, pageH)
+				if lineSplittable(b) {
+					last := run[len(run)-1]
+					fits = fitsRunWith(run[:len(run)-1], last, pageH)
+				}
+				if fits {
+					moved := append([]*Fragment(nil), run...)
+					cur.blocks = cur.blocks[:runStart]
+					buckets = append(buckets, cur)
+					cur = pageBucket{top: moved[0].Y - usedTopMargin(moved[0], cbWidth)}
+					cur.blocks = append(cur.blocks, moved...)
+					prevBlock = moved[len(moved)-1]
+					i-- // place b again, now on the run's page
+					continue
+				}
+				logf("css pagination: break-*: avoid chain could not be kept together (exceeds a page); breaking")
+			}
 		}
 		// Close the current page only if it already has content: a forced-before on
 		// the first block (cur empty) is a no-op, not a leading empty page.
@@ -738,8 +745,24 @@ func wrapperDecorationBottom(wrappers ...*Fragment) float64 {
 // discouraged by an avoid hint: break-after: avoid / avoid-page on prev, or
 // break-before: avoid / avoid-page on b (CSS Fragmentation §4.2). The bucketer uses it
 // to keep the pair on one page when an unforced break would otherwise split them.
+// As with forced breaks (effectiveBreaks), a hint on content at prev's END or b's
+// START applies to the break between them too (CSS Fragmentation §3.1 propagates
+// a first/last child's break-before/after to its container): a list whose last
+// item avoids the break after it keeps the list with what follows.
 func breakAvoidBetween(prev, b *Fragment) bool {
-	return isAvoidBreak(breakAfter(prev)) || isAvoidBreak(breakBefore(b))
+	return edgeAvoids(prev, lastInFlowChild, breakAfter) || edgeAvoids(b, firstInFlowChild, breakBefore)
+}
+
+// edgeAvoids reports whether f, or a descendant on its leading/trailing in-flow
+// spine (next picks the first or last in-flow child), carries an avoid hint read
+// by hint.
+func edgeAvoids(f *Fragment, next func(*Fragment) *Fragment, hint func(*Fragment) string) bool {
+	for ; f != nil; f = next(f) {
+		if isAvoidBreak(hint(f)) {
+			return true
+		}
+	}
+	return false
 }
 
 // isAvoidBreak reports whether a break-before/after value asks to avoid a break here

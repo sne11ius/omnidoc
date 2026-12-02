@@ -205,7 +205,8 @@ func hasInFlowBlockChild(f *Fragment) bool {
 // splitMixedBlock splits a block that holds in-flow block children at a CHILD boundary:
 // children whose bottom is fully above pageBottom stay in the head; the rest go to the
 // tail (its Y moved to the first kept child, top border suppressed). A child straddling
-// the boundary is NOT recursively split here (it rides the tail whole). widows/orphans
+// the boundary is split in turn when it can be; otherwise the break falls between
+// children, where a break-*: avoid chain before it moves along. widows/orphans
 // apply to the parent's own lines (rare in a mixed block; not separately enforced).
 // Returns {head:parent} if all children fit, {tail:parent} if none fit.
 func splitMixedBlock(parent *Fragment, pageBottom float64, widows, orphans int) splitResult {
@@ -239,6 +240,19 @@ func splitMixedBlock(parent *Fragment, pageBottom float64, widows, orphans int) 
 	if straddler := inflow[k]; lineSplittable(straddler) {
 		if sub := splitAnyBlockForPage(straddler, pageBottom, widows, orphans); sub.head != nil && sub.tail != nil {
 			childHead, childTail, childGrow = sub.head, sub.tail, sub.grow
+		}
+	}
+	// The break falls between two children: honour break-*: avoid there as the
+	// top-level bucketer does, moving the avoid-bound children before the boundary
+	// to the tail with the straddler — as long as at least one child stays, so the
+	// head is never empty (CSS lets an avoid go unhonoured when nothing else fits).
+	if childHead == nil {
+		j := k
+		for j > 0 && breakAvoidBetween(inflow[j-1], inflow[j]) {
+			j--
+		}
+		if j >= 1 {
+			k = j
 		}
 	}
 

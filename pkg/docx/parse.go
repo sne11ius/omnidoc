@@ -938,6 +938,12 @@ func applyPPrChild(props *ParagraphProps, e xml.StartElement) {
 		props.HasJustify = true
 	case "pageBreakBefore":
 		props.PageBreakBefore = parseOnOff(wVal(e))
+	case "keepNext":
+		props.KeepNext, props.HasKeepNext = parseOnOff(wVal(e)), true
+	case "keepLines":
+		props.KeepLines, props.HasKeepLines = parseOnOff(wVal(e)), true
+	case "widowControl":
+		props.WidowControl, props.HasWidowControl = parseOnOff(wVal(e)), true
 	case "spacing":
 		applySpacing(props, e)
 	case "ind":
@@ -1853,6 +1859,8 @@ func parseTrPr(dec *xml.Decoder) (RowProps, error) {
 				switch t.Name.Local {
 				case "tblHeader":
 					props.IsHeader = parseOnOff(wVal(t))
+				case "cantSplit":
+					props.CantSplit = parseOnOff(wVal(t))
 				case "trHeight":
 					if v, ok := wAttrInt(t, "val"); ok {
 						props.HeightDxa = Twips(v)
