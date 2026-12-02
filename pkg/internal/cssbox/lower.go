@@ -6,7 +6,6 @@
 package cssbox
 
 import (
-	"image/color"
 	"strconv"
 	"strings"
 
@@ -375,15 +374,14 @@ func footnoteMarker(id int, er style.EffectiveRun, para gcss.ComputedStyle) *lcs
 	return box
 }
 
-// linkTextBox lowers a hyperlink run's text into an inline box styled as a link:
-// the run's own formatting, overlaid with link blue + underline (the HTML a:link
-// UA default). href is the resolved target URL (may be "" for an internal anchor or
-// an unresolvable rel); it is carried as SemTag "a" + Href for the conversion path and
-// ignored by the visual backends.
+// linkTextBox lowers a hyperlink run's text into an inline box marked as a link.
+// It keeps the run's own formatting, as Word does: a w:hyperlink adds no look of
+// its own, which Word documents supply through the Hyperlink character style
+// (w:rStyle, cascaded by the resolver) or direct run properties. href is the
+// resolved target URL (may be "" for an internal anchor or an unresolvable rel);
+// it is carried as SemTag "a" + Href for the conversion path.
 func linkTextBox(text string, er style.EffectiveRun, para gcss.ComputedStyle, href string) *lcssbox.Box {
 	box := runTextBox(text, er, para)
-	box.Style.Color = color.RGBA{R: 0x00, G: 0x00, B: 0xEE, A: 0xFF}
-	box.Style.TextDecorationLine = "underline"
 	box.SemTag = "a"
 	box.Href = href
 	return box

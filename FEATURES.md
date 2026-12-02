@@ -783,6 +783,11 @@ bullet's design rationale is in its PR:
   synthesized `@page` stylesheet. The old flat model and engine are deleted.
 - **DOCX fidelity**: lists/numbering, tables, images, headers/footers, and multi-section documents.
   Lowering lets most of these reuse the CSS engine's existing vocabulary.
+- **Hyperlinks look the way their runs say**, as in Word: a `w:hyperlink` adds no formatting of
+  its own, so the blue underline comes from the Hyperlink character style (or direct formatting)
+  when the run has it, and a link formatted otherwise (italic navy, no underline) keeps that. The
+  link target still reaches the conversion writers. `hyperlink` golden,
+  colour-asserted.
 
 **HTML/DOCX → PDF writer** (`pkg/internal/pdfwrite`, `WritePDF`):
 
