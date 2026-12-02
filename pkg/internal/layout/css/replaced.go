@@ -328,8 +328,10 @@ func (e *Engine) replacedFragment(ctx context.Context, b *cssbox.Box, w, h, bord
 	} else {
 		img := decodedImageFor(ctx, e, b)
 		frag.Image = &ImageContent{
-			Img: img,
-			CX:  contentX, CY: contentY, CW: w, CH: h,
+			Img:        img,
+			Broken:     img == nil && b.Replaced != nil && (b.Replaced.Attrs["src"] != "" || b.Replaced.BrokenFill.A > 0),
+			BrokenFill: b.Replaced.BrokenFill,
+			CX:         contentX, CY: contentY, CW: w, CH: h,
 			Fit:  mapObjectFit(b.Style.ObjectFit),
 			PosX: b.Style.ObjectPositionX, PosY: b.Style.ObjectPositionY,
 		}

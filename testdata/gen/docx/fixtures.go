@@ -87,6 +87,12 @@ var Core = []CoreFixture{
 		Build: imageDocx,
 	},
 	{
+		Name:  "broken-image",
+		Desc:  "a picture whose bytes do not decode keeps its size and paints the grey placeholder",
+		Pages: 1,
+		Build: brokenImageDocx,
+	},
+	{
 		Name:  "header-footer",
 		Desc:  "a default header and footer rendered in the page margins",
 		Pages: 1,
@@ -505,6 +511,42 @@ func imageDocx() []byte {
 		AddRel("rId7", relImage, "media/image1.png", "").
 		Bytes()
 }
+
+// inlinePicture is an inline w:drawing of cx×cy EMU showing relationship rel.
+func inlinePicture(rel string, cx, cy int) string {
+	return `<w:p><w:r><w:drawing>` +
+		`<wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">` +
+		`<wp:extent cx="` + itoa(cx) + `" cy="` + itoa(cy) + `"/>` +
+		`<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData>` +
+		`<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">` +
+		`<pic:blipFill><a:blip r:embed="` + rel + `"/></pic:blipFill>` +
+		`</pic:pic></a:graphicData></a:graphic></wp:inline>` +
+		`</w:drawing></w:r></w:p>`
+}
+
+// brokenImageDocx carries a 3in×1.5in picture whose JPEG bytes are truncated,
+// the shape a report generator's stand-in file takes. (A relationship to a
+// missing part is covered outside Core: the writer rejects such a package, so it
+// cannot take part in the save-cycle tests that range over Core.)
+func brokenImageDocx() []byte {
+	doc := docOpenR +
+		para("", "", "A picture whose bytes do not decode:") + inlinePicture("rId7", 2743200, 1371600) +
+		para("", "", "Text after the picture.") +
+		docClose
+	return New().SetDocument(doc).
+		AddMedia("media/image1.jpeg", []byte{0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, 'J', 'F', 'I', 'F', 0}).
+		AddRel("rId7", relImage, "media/image1.jpeg", "").
+		Bytes()
+}
+
+// MissingImagePartDocx is a 2in×1in picture whose relationship targets a media
+// part the package lacks. It is not in Core (see brokenImageDocx).
+func MissingImagePartDocx() []byte {
+	doc := docOpenR + inlinePicture("rId8", 1828800, 914400) + docClose
+	return New().SetDocument(doc).AddRel("rId8", relImage, "media/missing.png", "").Bytes()
+}
+
+// tinyPNG builds a solid-color PNG of the given pixel size for image fixtures.
 
 // tinyPNG builds a solid blue PNG of the given pixel size for image fixtures.
 func tinyPNG(w, h int) []byte {

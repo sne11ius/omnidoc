@@ -217,10 +217,15 @@ type PositionedInfo struct {
 // CW,CH is the fragment's content box in the same frame as the fragment's own
 // border box (so it shifts with the fragment), resolved at layout time by deflating
 // the border box by the box's border+padding. Fit is the object-fit mapping. A nil
-// Img means decode failed: the fragment still reserves its box (a sized
-// placeholder), but no image is painted.
+// Img means the image could not be loaded or decoded: the fragment still reserves
+// its box and paints a visible placeholder there (see appendBrokenImage).
 type ImageContent struct {
-	Img            image.Image
+	Img image.Image
+	// Broken marks a nil Img whose load or decode was attempted and failed (an
+	// <img> with no src represents nothing and stays blank); BrokenFill is the
+	// source box's ReplacedContent.BrokenFill.
+	Broken         bool
+	BrokenFill     color.RGBA
 	CX, CY, CW, CH float64
 	Fit            layout.ObjectFit
 	// PosX, PosY are the object-position as fractions of the content box's free space
@@ -1017,6 +1022,9 @@ func (f *Fragment) appendSelfContent(dst []layout.Item) []layout.Item {
 		dst = appendUnderlines(dst, ln)
 		dst = appendStrikes(dst, ln)
 	}
+	if f.Image != nil && f.Image.Broken {
+		dst = appendBrokenImage(dst, f.Image)
+	}
 	if f.Image != nil && f.Image.Img != nil {
 		dst = append(dst, layout.Item{
 			Kind: layout.ImageKind,
@@ -1043,6 +1051,36 @@ func (f *Fragment) appendSelfContent(dst []layout.Item) []layout.Item {
 	}
 	if f.Control != nil {
 		dst = f.Control.append(dst)
+	}
+	return dst
+}
+
+// brokenFrame is the colour of the HTML broken-image frame: CSS silver, the
+// border Chromium's broken-<img> fallback draws.
+var brokenFrame = color.RGBA{0xC0, 0xC0, 0xC0, 0xff}
+
+// appendBrokenImage marks an image that could not be loaded or decoded, so a
+// failed picture reads as missing rather than as deliberate white space. The
+// failure itself was logged where it happened (imageCache.decode). A frontend's
+// BrokenFill fills the content box; otherwise a 1px silver frame lines it, as
+// Chromium draws a broken <img> (its icon and alt text are not drawn). A box
+// with no area — a broken image with no specified size — draws nothing.
+func appendBrokenImage(dst []layout.Item, im *ImageContent) []layout.Item {
+	x, y, w, h := im.CX, im.CY, im.CW, im.CH
+	if w <= 0 || h <= 0 {
+		return dst
+	}
+	if im.BrokenFill.A > 0 {
+		return append(dst, layout.Item{Kind: layout.BackgroundKind,
+			Rule: layout.RuleItem{XPt: x, YPt: y, WPt: w, HPt: h, Color: im.BrokenFill}})
+	}
+	t := min(1.0, w/2, h/2)
+	for _, r := range []layout.RuleItem{
+		{XPt: x, YPt: y, WPt: w, HPt: t}, {XPt: x, YPt: y + h - t, WPt: w, HPt: t},
+		{XPt: x, YPt: y + t, WPt: t, HPt: h - 2*t}, {XPt: x + w - t, YPt: y + t, WPt: t, HPt: h - 2*t},
+	} {
+		r.Color = brokenFrame
+		dst = append(dst, layout.Item{Kind: layout.RuleKind, Rule: r})
 	}
 	return dst
 }
