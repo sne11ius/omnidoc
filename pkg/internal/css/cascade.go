@@ -128,6 +128,12 @@ type ComputedStyle struct {
 	Italic        bool
 	LineHeight    Length // UnitAuto = "normal"
 	LineHeightMin Length // "at least" line-height floor (DOCX lineRule=atLeast). Zero = no floor. Inherited.
+	// FontLineMetrics measures lines as Word does (DOCX only): a single line is the
+	// largest font line metric on it (font.Face.LineMetrics), LineHeight auto is
+	// single, an em value multiplies single rather than the font size, a pt value is
+	// exact with the text bottom-aligned, and LineHeightMin is Word's "at least".
+	// Inherited.
+	FontLineMetrics bool
 
 	// TextAlign is "start" (initial) | "end" | "left" | "right" | "center" |
 	// "justify". "start"/"end" are direction-relative and resolve against the used
@@ -893,6 +899,7 @@ func inheritFrom(parent ComputedStyle) ComputedStyle {
 	cs.Italic = parent.Italic
 	cs.LineHeight = parent.LineHeight
 	cs.LineHeightMin = parent.LineHeightMin
+	cs.FontLineMetrics = parent.FontLineMetrics
 	cs.TextAlign = parent.TextAlign
 	cs.TextIndent = parent.TextIndent
 	cs.TextDecorationLine = parent.TextDecorationLine
