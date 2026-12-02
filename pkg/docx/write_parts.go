@@ -63,18 +63,26 @@ func (dw *docWriter) numberingXML() string {
 				fmt.Fprintf(&sb, `<w:start w:val="%d"/>`, lvl.Start)
 			}
 			sb.WriteString(`<w:numFmt w:val="` + numFmtVal(lvl.Format) + `"/>`)
+			if lvl.Suffix != "" {
+				sb.WriteString(`<w:suff w:val="` + escXMLAttr.Replace(lvl.Suffix) + `"/>`)
+			}
 			if lvl.Text != "" {
 				sb.WriteString(`<w:lvlText w:val="` + escXMLAttr.Replace(lvl.Text) + `"/>`)
 			}
-			if lvl.HasIndentLeft || lvl.HasHanging {
-				sb.WriteString("<w:pPr><w:ind")
-				if lvl.HasIndentLeft {
-					fmt.Fprintf(&sb, ` w:left="%d"`, int(lvl.IndentLeft))
+			if lvl.HasIndentLeft || lvl.HasHanging || len(lvl.TabStops) > 0 {
+				sb.WriteString("<w:pPr>")
+				writeTabStops(&sb, lvl.TabStops)
+				if lvl.HasIndentLeft || lvl.HasHanging {
+					sb.WriteString("<w:ind")
+					if lvl.HasIndentLeft {
+						fmt.Fprintf(&sb, ` w:left="%d"`, int(lvl.IndentLeft))
+					}
+					if lvl.HasHanging {
+						fmt.Fprintf(&sb, ` w:hanging="%d"`, int(lvl.Hanging))
+					}
+					sb.WriteString("/>")
 				}
-				if lvl.HasHanging {
-					fmt.Fprintf(&sb, ` w:hanging="%d"`, int(lvl.Hanging))
-				}
-				sb.WriteString("/></w:pPr>")
+				sb.WriteString("</w:pPr>")
 			}
 			sb.WriteString("</w:lvl>")
 		}
