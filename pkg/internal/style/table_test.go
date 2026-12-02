@@ -92,7 +92,7 @@ func TestTableConditionalPrecedence(t *testing.T) {
 // TestTableCellBordersAndMargins pins the edge resolution: the table's outer
 // border on the boundary, its inside border between rows, a conditional
 // format's own edge, and a cell's direct edge over all of them. Margins come
-// from the cell, else the style chain, else Word's 108-twip default.
+// from the cell, else the style chain, else the spec's 115-twip default.
 func TestTableCellBordersAndMargins(t *testing.T) {
 	r := NewResolver(tableStyleDoc(), nil)
 	tf := r.Table(gridTable(3, 2, &docx.TableLook{FirstRow: true, FirstColumn: true}))
@@ -108,8 +108,8 @@ func TestTableCellBordersAndMargins(t *testing.T) {
 		t.Errorf("bottom-right borders = %+v, want its own top, no bottom (style has none)", last.Borders)
 	}
 	m := nw.Margins
-	if m.Top != 20 || m.Left != 50 || m.Right != 108 || m.Bottom != 0 || !m.HasTop || !m.HasRight {
-		t.Errorf("margins = %+v, want top 20 (style), left 50 (base style), right 108 (default), bottom 0", m)
+	if m.Top != 20 || m.Left != 50 || m.Right != 115 || m.Bottom != 0 || !m.HasTop || !m.HasRight {
+		t.Errorf("margins = %+v, want top 20 (style), left 50 (base style), right 115 (default), bottom 0", m)
 	}
 	own := tf.Cell(1, 1, 1, 1, docx.CellProps{Margins: docx.CellMargins{Left: 0, HasLeft: true}}).Props.Margins
 	if own.Left != 0 {

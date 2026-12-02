@@ -946,8 +946,8 @@ bullet's design rationale is in its PR:
   content cascades document defaults → table style and its formats → paragraph style → direct
   formatting. Each cell edge resolves to the cell's own border, else its formats' inside border,
   else the table's outer or inside border, so a cell can remove a table border; the table box
-  itself draws none. Cell margins (`w:tcMar` over `w:tblCellMar`, else Word's built-in 108 twips
-  left and right) become padding inside the cell's width, as `w:tcW` includes them; as in Word the
+  itself draws none. Cell margins (`w:tcMar` over `w:tblCellMar` down the style chain, else the
+  spec's default of 115 twips left and right, none top and bottom) become padding inside the cell's width, as `w:tcW` includes them; as in Word the
   margin is measured from the gridline and the border drawn over it, so borders add nothing to row
   height or text inset. Table
   alignment (`w:jc`) is honoured. A table style that does not exist is logged and ignored. Not
