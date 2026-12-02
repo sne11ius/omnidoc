@@ -40,6 +40,10 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - `PDFOptions.Title` with characters outside ASCII was written as raw UTF-8 and showed as mojibake
   in PDF readers; it is now a UTF-16BE text string.
+- PDF output of a document with more than one `@page` margin box — every DOCX with a header and a
+  footer, and HTML with running headers/footers — differed from run to run: the margin boxes were
+  painted in map-iteration order. They now paint in a fixed order (the order CSS Paged Media 3
+  lists them in), so the same input gives the same bytes.
 
 ## [1.1.2] — 2026-10-29
 
