@@ -5,6 +5,7 @@ import (
 	gcss "github.com/nathanstitt/omnidoc/pkg/internal/css"
 	lcssbox "github.com/nathanstitt/omnidoc/pkg/internal/layout/cssbox"
 	"github.com/nathanstitt/omnidoc/pkg/internal/style"
+	"strings"
 )
 
 // listCounter tracks per-(numId, ilvl) counter values as paragraphs are lowered
@@ -116,8 +117,8 @@ func lowerListParagraph(p *docx.Paragraph, r *style.Resolver, num *docx.Numberin
 		// Style the marker from the paragraph's effective (default) run formatting so
 		// it shares the item's font/size/color and sits on the item's first line.
 		er := r.EffectiveRun(p.Props, docx.RunProps{})
-		marker := runTextBox(mt, er, first.Style)
-		first.Children = append([]*lcssbox.Box{marker}, first.Children...)
+		mk := func(s string) *lcssbox.Box { return runTextBox(s, er, first.Style) }
+		first.Children = append(splitTabs(renderedMarker(mt, p.Props, num), mk), first.Children...)
 	}
 	// A list item carries its own borders and shading: wrapping it would break
 	// the list structure, so items are not joined into border groups.
@@ -125,6 +126,27 @@ func lowerListParagraph(p *docx.Paragraph, r *style.Resolver, num *docx.Numberin
 		decorate(&first.Style, eff, r.Logf)
 	}
 	return blocks
+}
+
+// renderedMarker is the marker text as drawn: the marker followed by its level's
+// suffix (w:suff). Word's default suffix is a tab, which the engine places on the
+// paragraph's next tab stop, normally the hanging indent's, so the item's text
+// lines up with its wrapped lines; "space" keeps the space markerText ends with,
+// and "nothing" drops it. A marker without a level (an unknown numId) keeps the
+// space.
+func renderedMarker(mt string, pp docx.ParagraphProps, num *docx.Numbering) string {
+	lvl, ok := num.Level(pp.NumID, pp.ILvl)
+	if !ok {
+		return mt
+	}
+	switch lvl.Suffix {
+	case "space":
+		return mt
+	case "nothing":
+		return strings.TrimSuffix(mt, " ")
+	default: // "" and "tab"
+		return strings.TrimSuffix(mt, " ") + "\t"
+	}
 }
 
 // markerText resolves a paragraph's list marker string ("1. ", "• ", "a. ").

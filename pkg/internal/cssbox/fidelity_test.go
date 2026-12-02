@@ -168,7 +168,7 @@ func TestLowerListStart(t *testing.T) {
 	}
 	root := Lower(d, style.NewResolver(d, nil))
 	text := collectText(bodyOf(root).Children)
-	for _, want := range []string{"5. a", "6. b", "9. c"} {
+	for _, want := range []string{"5.\ta", "6.\tb", "9.\tc"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("list text %q missing %q (start values must seed the counter)", text, want)
 		}

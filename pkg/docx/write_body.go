@@ -352,21 +352,7 @@ func (dw *docWriter) writePPrDepth(sb *strings.Builder, p ParagraphProps, withCh
 	if p.Shading != nil {
 		writeShdAlways(&b, *p.Shading)
 	}
-	if len(p.TabStops) > 0 {
-		b.WriteString("<w:tabs>")
-		for _, ts := range p.TabStops {
-			align := ts.Align
-			if align == "" {
-				align = "left"
-			}
-			fmt.Fprintf(&b, `<w:tab w:val="%s"`, escXMLAttr.Replace(align))
-			if ts.Leader != "" {
-				b.WriteString(` w:leader="` + escXMLAttr.Replace(ts.Leader) + `"`)
-			}
-			fmt.Fprintf(&b, ` w:pos="%d"/>`, int(ts.PosTwips))
-		}
-		b.WriteString("</w:tabs>")
-	}
+	writeTabStops(&b, p.TabStops)
 	if p.HasSpacingBefore || p.HasSpacingAfter || p.HasLine {
 		b.WriteString("<w:spacing")
 		if p.HasSpacingBefore {
@@ -824,4 +810,25 @@ func writeShdAlways(sb *strings.Builder, s Shading) {
 		fill = rgbHex(s.Fill)
 	}
 	sb.WriteString(` w:fill="` + fill + `"/>`)
+}
+
+// writeTabStops renders w:tabs (nothing for no stops). An empty Align writes
+// Word's default, "left".
+func writeTabStops(b *strings.Builder, stops []TabStop) {
+	if len(stops) == 0 {
+		return
+	}
+	b.WriteString("<w:tabs>")
+	for _, ts := range stops {
+		align := ts.Align
+		if align == "" {
+			align = "left"
+		}
+		fmt.Fprintf(b, `<w:tab w:val="%s"`, escXMLAttr.Replace(align))
+		if ts.Leader != "" {
+			b.WriteString(` w:leader="` + escXMLAttr.Replace(ts.Leader) + `"`)
+		}
+		fmt.Fprintf(b, ` w:pos="%d"/>`, int(ts.PosTwips))
+	}
+	b.WriteString("</w:tabs>")
 }

@@ -129,6 +129,14 @@ var Core = []CoreFixture{
 		Build: negativeIndentDocx,
 	},
 	{
+		Name: "list-number-tab",
+		Desc: "list markers followed by their level's suffix: the default tab landing on the " +
+			"hanging indent (bullets and numbers, a wrapped item, a number wider than the hanging " +
+			"indent moving on to the next stop), a level tab stop, and the space and nothing suffixes",
+		Pages: 1,
+		Build: listNumberTabDocx,
+	},
+	{
 		Name:  "footnote",
 		Desc:  "a footnote reference (superscript marker) with a parsed note",
 		Pages: 1,
@@ -355,6 +363,51 @@ const listNumbering = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
   <w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>
   <w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num>
 </w:numbering>`
+
+// listNumberTabDocx exercises the tab after a list marker on a Letter page with
+// 1in margins (a position of t twips from the margin sits at 72 + t/20 points).
+// Every number docx_list_tab_test relies on is stated next to its level.
+func listNumberTabDocx() []byte {
+	lvl := func(fmtVal, text, suff, ppr string) string {
+		s := ""
+		if suff != "" {
+			s = `<w:suff w:val="` + suff + `"/>`
+		}
+		return `<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="` + fmtVal + `"/>` + s +
+			`<w:lvlText w:val="` + text + `"/><w:pPr>` + ppr + `</w:pPr></w:lvl>`
+	}
+	abs := func(id int, l string) string {
+		return fmt.Sprintf(`<w:abstractNum w:abstractNumId="%d">%s</w:abstractNum><w:num w:numId="%d"><w:abstractNumId w:val="%d"/></w:num>`, id, l, id+1, id)
+	}
+	numbering := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">` +
+		// numId 1: bullet, left 284 hanging 284: bullet at 72, text at 86.2.
+		abs(0, lvl("bullet", "&#8226;", "", `<w:ind w:left="284" w:hanging="284"/>`)) +
+		// numId 2: decimal, left 720 hanging 360: number at 90, text at 108 (wrapped lines too).
+		abs(1, lvl("decimal", "%1.", "", `<w:ind w:left="720" w:hanging="360"/>`)) +
+		// numId 3: decimal starting at 100, hanging 180: "100." is wider than the
+		// hanging indent, so the tab passes the stop at 108 and goes to the next
+		// default stop (every 720 from the margin), 144.
+		strings.Replace(abs(2, lvl("decimal", "%1.", "", `<w:ind w:left="720" w:hanging="180"/>`)),
+			`<w:start w:val="1"/>`, `<w:start w:val="100"/>`, 1) +
+		// numId 4: a level tab stop at 1440 and no hanging indent: text at 144.
+		abs(3, lvl("decimal", "%1)", "tab", `<w:tabs><w:tab w:val="num" w:pos="1440"/></w:tabs><w:ind w:left="0"/>`)) +
+		// numId 5: suffix space; numId 6: suffix nothing.
+		abs(4, lvl("decimal", "%1.", "space", `<w:ind w:left="720" w:hanging="360"/>`)) +
+		abs(5, lvl("decimal", "(%1)", "nothing", `<w:ind w:left="720" w:hanging="360"/>`)) +
+		`</w:numbering>`
+	doc := docOpen +
+		listItem(1, 0, "Bullet text on the hanging indent") +
+		listItem(1, 0, "Second bullet") +
+		listItem(2, 0, "Numbered item whose text is long enough to wrap onto a second line, which "+
+			"starts at the left indent exactly where the first line's text after the number starts.") +
+		listItem(3, 0, "Wide number") +
+		listItem(4, 0, "Level tab stop") +
+		listItem(5, 0, "Space after the number") +
+		listItem(6, 0, "Nothing after the number") +
+		docClose
+	return New().SetDocument(doc).SetNumbering(numbering).Bytes()
+}
 
 const relHyperlink = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink"
 const relImage = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"

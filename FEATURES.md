@@ -828,8 +828,16 @@ bullet's design rationale is in its PR:
   Word's 720 twips) from the margin. A hanging first line also stops at the left indent. Tabs are
   placed per line before the line is broken, so the breaker sees their real width, and a
   justified line stretches only the text after its last tab. Not yet (BACKLOG M9): `w:ptab`,
-  `bar` stops, tabs in RTL paragraphs, list-number suffix tabs, and tab widths in intrinsic
-  (shrink-to-fit) sizing, which still use CSS tab-size columns.
+  `bar` stops, tabs in RTL paragraphs, and tab widths in intrinsic (shrink-to-fit) sizing, which
+  still use CSS tab-size columns.
+- **List markers on the hanging indent** (`pkg/docx` `NumLevel.Suffix`/`TabStops`;
+  `pkg/internal/style` cascade; `pkg/internal/cssbox/list.go`; `list-number-tab` golden): a numbered
+  paragraph takes its list level's indent (`w:lvl > w:pPr > w:ind`) and tab stops between its
+  style's and its own direct formatting, as in Word. The marker is followed by the level's
+  `w:suff`: by default a tab, which goes to the next stop, normally the hanging indent's, so the
+  item's text lines up with its wrapped lines (a marker wider than the hanging indent moves on to
+  the next stop); `space` puts a space, `nothing` nothing. A level `num` tab stop places the text
+  like any custom stop. The conversion writers still see the marker text as before.
 - **Caller fonts** (`OpenDOCXFile`/`OpenDOCXBytes` options, `docx-font-provider` golden): the font
   options HTML honours reach DOCX layout. A `WithSystemFontProvider` provider that also implements
   `FontProvider` (`DirFontProvider` does) resolves each run's `w:rFonts` family (`w:ascii`, else
