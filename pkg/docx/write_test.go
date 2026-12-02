@@ -289,9 +289,11 @@ var modelCore = []modelFixture{
 		num.Abstract[0] = map[int]NumLevel{
 			0: {Format: NumFmtDecimal, Text: "%1.", Start: 3, HasStart: true,
 				IndentLeft: 720, HasIndentLeft: true, Hanging: 360, HasHanging: true},
-			1: {Format: NumFmtLowerLetter, Text: "%2)", IndentLeft: 1440, HasIndentLeft: true},
+			1: {Format: NumFmtLowerLetter, Text: "%2)", IndentLeft: 1440, HasIndentLeft: true, Suffix: "space"},
+			2: {Format: NumFmtDecimal, Text: "%3.", Suffix: "tab",
+				TabStops: []TabStop{{PosTwips: 2160, Align: "num"}}, IndentLeft: 2520, HasIndentLeft: true},
 		}
-		num.Abstract[1] = map[int]NumLevel{0: {Format: NumFmtBullet, Text: "•"}}
+		num.Abstract[1] = map[int]NumLevel{0: {Format: NumFmtBullet, Text: "•", Suffix: "nothing"}}
 		num.Instances[1] = NumInstance{AbstractID: 0}
 		num.Instances[2] = NumInstance{AbstractID: 0, Overrides: map[int]LevelOverride{0: {Start: 7, HasStart: true}}}
 		num.Instances[3] = NumInstance{AbstractID: 1}

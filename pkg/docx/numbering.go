@@ -51,13 +51,19 @@ type NumLevel struct {
 	Start    int
 	HasStart bool
 	// IndentLeft/Hanging are the level's paragraph indent (w:lvl > w:pPr >
-	// w:ind left/hanging) in twips; Has* mark them declared. Word uses these
-	// for per-level list indentation; rendering here nests by ilvl instead,
-	// so the values round-trip for conversion.
+	// w:ind left/hanging) in twips; Has* mark them declared. A numbered
+	// paragraph takes them over its style's indent, under its own direct one.
 	IndentLeft    Twips
 	HasIndentLeft bool
 	Hanging       Twips
 	HasHanging    bool
+	// Suffix is w:suff verbatim: what follows the marker. "" (absent) and "tab"
+	// mean a tab, which advances to the next tab stop (the hanging indent's,
+	// in the usual layout); "space" a space; "nothing" nothing.
+	Suffix string
+	// TabStops are the level's own tab stops (w:lvl > w:pPr > w:tabs), which a
+	// numbered paragraph takes like its style's.
+	TabStops []TabStop
 }
 
 // NumFmt is a w:numFmt list-marker format.
@@ -195,6 +201,8 @@ func parseLvl(dec *xml.Decoder) (NumLevel, error) {
 					lvl.Format = parseNumFmt(wVal(t))
 				case "lvlText":
 					lvl.Text = wVal(t)
+				case "suff":
+					lvl.Suffix = wVal(t)
 				case "start":
 					if v, ok := wAttrInt(t, "val"); ok {
 						lvl.Start = v
@@ -217,7 +225,8 @@ func parseLvl(dec *xml.Decoder) (NumLevel, error) {
 }
 
 // applyLvlPPr consumes a w:lvl's w:pPr, capturing the level indent (w:ind
-// left/hanging); other level paragraph properties are dropped, as before.
+// left/hanging) and tab stops (w:tabs); other level paragraph properties are
+// dropped, as before.
 func applyLvlPPr(lvl *NumLevel, dec *xml.Decoder) {
 	for {
 		tok, err := dec.Token()
@@ -226,6 +235,12 @@ func applyLvlPPr(lvl *NumLevel, dec *xml.Decoder) {
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
+			if t.Name.Space == wNS && t.Name.Local == "tabs" {
+				var p ParagraphProps
+				applyTabs(&p, dec)
+				lvl.TabStops = append(lvl.TabStops, p.TabStops...)
+				continue
+			}
 			if t.Name.Space == wNS && t.Name.Local == "ind" {
 				if v, ok := wAttrInt(t, "left"); ok {
 					lvl.IndentLeft, lvl.HasIndentLeft = Twips(v), true
