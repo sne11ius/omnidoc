@@ -353,6 +353,24 @@ func TestResolveProviderNonSFNTFallsThrough(t *testing.T) {
 	}
 }
 
+// A provider miss that lands on a bundled look-alike is logged, naming the
+// family, so a caller can tell the substitute from their own face. A generic
+// keyword is not reported: no provider is expected to serve it by name.
+func TestResolveProviderMissIsLogged(t *testing.T) {
+	var lines []string
+	c := NewFaceCacheWithFonts(nil, nil, &stubProvider{}, func(format string, args ...any) {
+		lines = append(lines, fmt.Sprintf(format, args...))
+	})
+	for _, family := range []string{"Arial", "sans-serif"} {
+		if _, ok := c.Resolve(family, pkgfont.Style{}); !ok {
+			t.Fatalf("Resolve(%s) miss, want the bundled fallback", family)
+		}
+	}
+	if len(lines) != 1 || !strings.Contains(lines[0], `provider has no "Arial"`) {
+		t.Errorf("logs = %q, want one line for the Arial miss only", lines)
+	}
+}
+
 // plainSystemProvider implements only SystemFontProvider (LoadLocal), NOT pkgfont.Provider,
 // so the style-aware provider route's type assertion must skip it entirely.
 type plainSystemProvider struct{}

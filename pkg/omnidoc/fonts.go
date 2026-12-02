@@ -17,7 +17,9 @@ import (
 // document is shared read-only across the page fan-out.
 //
 // DirFontProvider is the ready-made implementation for a directory of font
-// files. Set one on RasterOptions.FontProvider or SVGOptions.FontProvider.
+// files. Set one on RasterOptions.FontProvider or SVGOptions.FontProvider; for
+// reflow input (HTML, DOCX) pass a provider that implements both this and
+// SystemFontProvider to WithSystemFontProvider.
 type FontProvider interface {
 	// LoadStyled returns the raw program bytes for family in the given
 	// weight/slant.
