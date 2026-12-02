@@ -20,43 +20,111 @@ func lowerTable(tb *docx.Table, r *style.Resolver, num *docx.Numbering, rels map
 		Style: tableStyle(tf.Props, r.Logf),
 	}
 	rowSpans := computeRowSpans(tb)
-	for ri, row := range tb.Rows {
+
+	// Pass 1: format every cell and record which grid slots it covers, so pass 2
+	// can see the borders it shares with its neighbours.
+	type placed struct {
+		row, col, rowSpan, colSpan int
+		rowSpanAttr                int // the lowered RowSpan (0 = no vMerge)
+		cell                       *docx.TableCell
+		cf                         style.CellFormat
+	}
+	var cells []placed
+	var rows [][]int // per row, the indexes into cells of the cells it starts
+	owner := map[[2]int]int{}
+	for ri := range tb.Rows {
+		rows = append(rows, nil)
+		col := 0
+		for ci := range tb.Rows[ri].Cells {
+			cell := &tb.Rows[ri].Cells[ci]
+			span := max(cell.GridSpan, 1)
+			gridCol := col
+			col += span
+			if cell.VMerge == docx.VMergeContinue {
+				continue // covered by the restart cell's RowSpan
+			}
+			rowSpan := rowSpans[cellKey{ri, ci}]
+			p := placed{ri, gridCol, max(rowSpan, 1), span, rowSpan, cell, tf.Cell(ri, gridCol, rowSpan, span, cell.Props)}
+			for dr := range p.rowSpan {
+				for dc := range span {
+					owner[[2]int{ri + dr, gridCol + dc}] = len(cells)
+				}
+			}
+			rows[ri] = append(rows[ri], len(cells))
+			cells = append(cells, p)
+		}
+	}
+
+	// Pass 2: lower. Word measures a cell margin from the gridline and draws the
+	// border over it, so a border adds nothing to the row height or the text
+	// inset. The collapsed CSS border puts half of the wider of two shared edges
+	// inside each cell, so that half comes off the cell's padding.
+	edge := func(i int, side func(docx.BoxBorders) docx.Border) float64 {
+		return edgeWidth(side(cells[i].cf.Props.Borders))
+	}
+	top := func(b docx.BoxBorders) docx.Border { return b.Top }
+	bottom := func(b docx.BoxBorders) docx.Border { return b.Bottom }
+	left := func(b docx.BoxBorders) docx.Border { return b.Left }
+	right := func(b docx.BoxBorders) docx.Border { return b.Right }
+	shared := func(i int, own, other func(docx.BoxBorders) docx.Border, slots [][2]int) float64 {
+		w := edge(i, own)
+		for _, s := range slots {
+			if j, ok := owner[s]; ok && j != i {
+				w = max(w, edge(j, other))
+			}
+		}
+		return w
+	}
+	for ri := range tb.Rows {
 		rowBox := &lcssbox.Box{
 			Kind: lcssbox.BoxBlock, Display: lcssbox.DisplayTableRow, Formatting: lcssbox.TableFC,
 			Style: gcss.InitialStyle(),
 		}
-		col := 0
-		for ci, cell := range row.Cells {
-			span := cell.GridSpan
-			if span < 1 {
-				span = 1
+		for _, i := range rows[ri] {
+			p := cells[i]
+			var above, below, before, after [][2]int
+			for dc := range p.colSpan {
+				above = append(above, [2]int{p.row - 1, p.col + dc})
+				below = append(below, [2]int{p.row + p.rowSpan, p.col + dc})
 			}
-			gridCol := col
-			col += span
-			if cell.VMerge == docx.VMergeContinue {
-				// Covered by the restart cell's RowSpan; drop it.
-				continue
+			for dr := range p.rowSpan {
+				before = append(before, [2]int{p.row + dr, p.col - 1})
+				after = append(after, [2]int{p.row + dr, p.col + p.colSpan})
 			}
-			rowSpan := rowSpans[cellKey{ri, ci}]
-			cf := tf.Cell(ri, gridCol, rowSpan, span, cell.Props)
+			cs := cellStyle(p.cf.Props, r.Logf)
+			inset := func(pad *gcss.Length, w float64) { pad.Value = max(0, pad.Value-w/2) }
+			inset(&cs.PaddingTop, shared(i, top, bottom, above))
+			inset(&cs.PaddingBottom, shared(i, bottom, top, below))
+			inset(&cs.PaddingLeft, shared(i, left, right, before))
+			inset(&cs.PaddingRight, shared(i, right, left, after))
 			cellBox := &lcssbox.Box{
 				Kind: lcssbox.BoxBlock, Display: lcssbox.DisplayTableCell, Formatting: lcssbox.BlockFC,
-				Style:   cellStyle(cf.Props, r.Logf),
-				ColSpan: span,
-				RowSpan: rowSpan,
+				Style:   cs,
+				ColSpan: p.colSpan,
+				RowSpan: p.rowSpanAttr,
 			}
 			// A w:tblHeader row's cells carry the bold flag on the CELL box — the
 			// signal the conversion writers' header detection reads (rendering is
 			// unaffected: run bold comes from run properties, which override).
-			if row.Props.IsHeader {
+			if tb.Rows[ri].Props.IsHeader {
 				cellBox.Style.Bold = true
 			}
-			cellBox.Children = lowerBlocks(cell.Blocks, r.WithTableLayer(cf.Para, cf.Run), num, rels, newListCounter())
+			cellBox.Children = lowerBlocks(p.cell.Blocks, r.WithTableLayer(p.cf.Para, p.cf.Run), num, rels, newListCounter())
 			rowBox.Children = append(rowBox.Children, cellBox)
 		}
 		table.Children = append(table.Children, rowBox)
 	}
 	return table
+}
+
+// edgeWidth is the width in points a border edge draws (as applyEdge sets it),
+// or 0 when it draws nothing.
+func edgeWidth(e docx.Border) float64 {
+	if !edgeVisible(e) {
+		return 0
+	}
+	_, factor, _ := borderCSS(e.Style)
+	return float64(e.SizeEighthPt) / 8 * factor
 }
 
 // cellKey identifies a cell by (rowIndex, cellIndexInRow) for the rowspan map.
