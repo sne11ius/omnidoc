@@ -12,7 +12,7 @@ Status legend: ☐ open · ◐ in progress.
 
 ## Where it stands
 
-**48 open · 2 in progress**, audited against the code on 2026-09-01 (see below). The engine is
+**50 open · 2 in progress**, audited against the code on 2026-09-01 (see below). The engine is
 feature-complete across its stated scope; what remains is a long tail of approximations, each
 degrading gracefully — and, where a degradation changes rendering, saying so in the log.
 
@@ -176,9 +176,7 @@ trusting any entry that has aged** — grep for the claimed symptom first.
 
 ## DOCX
 
-- ☐ **M5. Embedded fonts** — de-obfuscate `word/fonts/*`, which also fixes bold/italic. *Medium.* DOCX
-  additionally resolves bundled-only today: the `OSFontProvider` seam exists and the HTML and PDF
-  backends install it, but `docxDocument` (`reflow_backend.go`) does not.
+- ☐ **M5. Embedded fonts** — de-obfuscate `word/fonts/*`, which also fixes bold/italic. *Medium.*
 - ☐ **M6. Page-number fields in the body.** *Medium–large, architectural: open an issue first.*
   `PAGE`/`NUMPAGES`/`SECTIONPAGES` in the body keep their stored result (only the header and footer
   recompute them, `cssbox/field.go`). The body is laid out once and pagination then moves finished
@@ -215,6 +213,16 @@ trusting any entry that has aged** — grep for the claimed symptom first.
     run's language (`w:lang` is not modeled).
   - A centered or right-aligned paragraph shifts its tabbed text with the line; Word keeps the
     stops fixed.
+- ☐ **M10. Installed fonts by default.** *Small, but output-changing.* A caller's provider
+  (`WithSystemFontProvider`) and `WithFallbackFontDir` reach DOCX layout, but without one DOCX
+  resolves bundled-only: `docxDocument` does not install the `OSFontProvider` that HTML's system
+  mode does. Installing it is one line; it was left out because it changes the output of every
+  existing DOCX caller on a host that has the named fonts.
+- ☐ **M11. Theme fonts and the per-script `w:rFonts` slots.** *Medium.* A run takes its family from
+  `w:ascii`, else `w:hAnsi`. `w:asciiTheme`/`w:hAnsiTheme` (resolved through
+  `word/theme/theme1.xml`'s major/minor fonts) are not read, so a themed run falls to the Calibri
+  default; and `w:eastAsia`/`w:cs` (with `w:hint`, `w:rtl`, `w:cs`) are not used to pick the family
+  per character, which needs the cascade to carry more than one family per run.
 
 ## XLSX editor
 

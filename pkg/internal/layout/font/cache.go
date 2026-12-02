@@ -378,6 +378,14 @@ func (c *FaceCache) resolveList(family string, style pkgfont.Style) (*pkgfont.Fa
 			return face, true
 		}
 		if face, ok := pkgfont.LoadStandard(name, style); ok {
+			// Say so when a configured provider missed a concrete family: a
+			// caller who pointed the toolkit at their own faces otherwise cannot
+			// tell a look-alike from the real thing. A generic keyword is not a
+			// miss worth reporting; the bundle is its expected answer. Logged
+			// once per (list, style), as Resolve caches.
+			if _, has := c.sys.(pkgfont.Provider); has && !isGenericFamily(name) {
+				c.logf("font: provider has no %q; substituting bundled look-alike", name)
+			}
 			return face, true
 		}
 	}
@@ -389,6 +397,17 @@ func (c *FaceCache) resolveList(family string, style pkgfont.Style) (*pkgfont.Fa
 		return face, true
 	}
 	return nil, false
+}
+
+// isGenericFamily reports whether name is a CSS generic font-family keyword
+// (CSS Fonts 4 §4.2), which no provider is expected to serve by name.
+func isGenericFamily(name string) bool {
+	switch normalizeFamily(name) {
+	case "serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui",
+		"ui-serif", "ui-sans-serif", "ui-monospace", "ui-rounded", "math", "emoji", "fangsong":
+		return true
+	}
+	return false
 }
 
 // defaultFallbackFamily is the generic used when a font-family list resolves to

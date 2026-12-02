@@ -45,9 +45,15 @@ type reflowRenderer struct {
 // returns a Document ready to rasterize or convert. Layout runs once here
 // (pagination is global, so pages cannot be laid out independently);
 // rasterization then parallelizes over the precomputed pages. Of the options,
-// WithContext bounds both the parse and the layout; the HTML-specific options
-// (viewport, resource loader, media, fonts) are inert for DOCX, whose geometry
-// and media come from the package itself.
+// WithContext bounds both the parse and the layout, and the font options apply
+// as they do for HTML: a WithSystemFontProvider provider that also implements
+// FontProvider (DirFontProvider does) resolves each run's w:rFonts family in its
+// bold/italic face before the bundled substitutes, WithFallbackFontDir joins
+// per-character fallback, and WithLogf reports what fell back. Without a
+// provider DOCX resolves bundled substitutes only, never installed OS fonts, so
+// WithBundledFonts changes nothing. The remaining HTML-specific options
+// (viewport, resource loader, media) are inert for DOCX, whose geometry and
+// media come from the package itself.
 func OpenDOCXFile(path string, opts ...OpenOption) (*Document, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -67,20 +73,31 @@ func OpenDOCXBytes(data []byte, opts ...OpenOption) (*Document, error) {
 	if err != nil {
 		return nil, err
 	}
-	return docxDocument(cfg.ctx, d)
+	return docxDocument(d, cfg)
 }
 
 // docxDocument lowers a parsed DOCX through the style cascade into the recursive
 // cssbox tree and runs the shared CSS layout engine, wrapping the result for
 // rasterization. The DOCX section's page size and margins are carried into the CSS
 // paged engine as a synthesized @page stylesheet (docxPageSheet), reusing the exact
-// margin-inset machinery HTML uses for a real @page rule. ctx bounds the layout.
-func docxDocument(ctx context.Context, d *docx.Document) (*Document, error) {
+// margin-inset machinery HTML uses for a real @page rule. cfg.ctx bounds the
+// layout; cfg's font options feed the face cache (see OpenDOCXFile).
+func docxDocument(d *docx.Document, cfg openConfig) (*Document, error) {
+	ctx := cfg.ctx
 	resolver := style.NewResolver(d, nil)
 	root := docxcssbox.Lower(d, resolver)
 	geom := docxcssbox.Geometry(d)
-	faces := layoutfont.NewFaceCache()
-	engine := layoutcss.New(faces, docxcssbox.MediaLoader(d), nil)
+	// A DOCX carries no @font-face, so the cache gets no faces and no loader:
+	// cfg.sys is consulted only for its styled (FontProvider) lookup. A nil sys
+	// leaves the cache bundled-only, exactly what NewFaceCache built before.
+	if _, ok := cfg.sys.(FontProvider); cfg.sys != nil && !ok && cfg.logf != nil {
+		cfg.logf("docx: font provider %T has no LoadStyled; DOCX has no local() sources, so it resolves nothing", cfg.sys)
+	}
+	faces := layoutfont.NewFaceCacheWithFonts(nil, nil, cfg.sys, cfg.logf)
+	if cfg.fallbackFontDir != "" {
+		faces.SetFallbackDir(cfg.fallbackFontDir)
+	}
+	engine := layoutcss.New(faces, docxcssbox.MediaLoader(d), cfg.logf)
 	running := docxcssbox.LowerRunning(d, resolver)
 	hasHeader := running[docxcssbox.RunningHeaderName] != nil
 	hasFooter := running[docxcssbox.RunningFooterName] != nil

@@ -68,6 +68,8 @@ What is *not* done yet, and the known approximations, live in the per-subsystem 
   mode is an opt-out: `--bundled-fonts` on the CLI, or `RasterOptions.BundledFonts` /
   `PDFOptions.BundledFonts` / `WithBundledFonts()` in the library. The golden tests pin it. An
   explicit `RasterOptions.FontProvider` (or reflow `WithSystemFontProvider`) still overrides both.
+  **DOCX is the exception:** without a provider it resolves bundled substitutes only, so existing
+  DOCX output does not depend on the host.
   Those seams are typed with the **public `omnidoc.FontProvider` and `omnidoc.SystemFontProvider`
   interfaces** (one method each: `LoadStyled(family, bold, italic)` and `LoadLocal(name)`), so an
   application can implement them, and **`omnidoc.DirFontProvider{Dir}`** is the ready-made
@@ -820,6 +822,18 @@ bullet's design rationale is in its PR:
   justified line stretches only the text after its last tab. Not yet (BACKLOG M9): `w:ptab`,
   `bar` stops, tabs in RTL paragraphs, list-number suffix tabs, and tab widths in intrinsic
   (shrink-to-fit) sizing, which still use CSS tab-size columns.
+- **Caller fonts** (`OpenDOCXFile`/`OpenDOCXBytes` options, `docx-font-provider` golden): the font
+  options HTML honours reach DOCX layout. A `WithSystemFontProvider` provider that also implements
+  `FontProvider` (`DirFontProvider` does) resolves each run's `w:rFonts` family (`w:ascii`, else
+  `w:hAnsi`) in its bold/italic face before the bundled substitutes; because `LoadStyled` receives
+  the document's family name and may return any face, this is also how a caller substitutes a
+  house typeface for the family a template names. TrueType and CFF-flavoured OpenType both work.
+  `WithFallbackFontDir` joins per-character fallback, and `WithLogf` now receives DOCX layout
+  diagnostics. A family the provider lacks falls back to the bundled look-alike with a log line
+  (`provider has no "X"`; generic keywords are not reported), and a provider with only
+  `LoadLocal`, which DOCX cannot use, is logged at open. Without options nothing changes:
+  bundled-only, no provider consulted. Not yet: installed OS fonts by default, theme fonts, the
+  `w:eastAsia`/`w:cs` slots, embedded `word/fonts/*` (BACKLOG M5, M10, M11).
 
 **HTML/DOCX → PDF writer** (`pkg/internal/pdfwrite`, `WritePDF`):
 
