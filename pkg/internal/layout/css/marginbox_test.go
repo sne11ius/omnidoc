@@ -2,6 +2,8 @@ package css
 
 import (
 	"context"
+	"image/color"
+	"math"
 	"testing"
 
 	gcss "github.com/nathanstitt/omnidoc/pkg/internal/css"
@@ -193,5 +195,101 @@ func TestMarginBoxPageCounterEndToEnd(t *testing.T) {
 		if glyphs == 0 {
 			t.Errorf("page %d: no footer glyphs in bottom margin band (y≥%.0f)", i, bandTop)
 		}
+	}
+}
+
+// TestMarginBoxVerticalAlignAndPadding pins that a margin box's padding insets its
+// content and vertical-align places it (CSS Paged Media 3 §5.3), for an element()
+// running header and for text. The running element is a 10px-tall block with a
+// background, so its top is the background rect's Y. An unstyled box keeps the
+// default: middle of the whole band.
+func TestMarginBoxVerticalAlignAndPadding(t *testing.T) {
+	const runner = `<div style="position:running(h);height:10px;background:rgb(9,8,7)"></div>`
+	for _, c := range []struct {
+		name, rule string
+		wantY      float64
+	}{
+		{"default middle", `@top-center { content: element(h) }`, (60 - 10) / 2},
+		{"top + padding-top", `@top-center { content: element(h); vertical-align: top; padding-top: 12px }`, 12},
+		{"bottom + padding-bottom", `@bottom-center { content: element(h); vertical-align: bottom; padding-bottom: 5px }`, 200 - 5 - 10},
+		{"middle within padding", `@top-center { content: element(h); padding-top: 20px }`, 20 + (40-10)/2},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			page := `@page { size: 400px 200px; margin: 60px; ` + c.rule + ` }`
+			root, running := buildWithRunning(t, `<html><head><style>`+page+`</style></head><body>`+runner+`<p>x</p></body></html>`)
+			cfg := pagedConfigFor(page, 400, 200, false)
+			cfg.Running = running
+			pages, err := New(layoutfont.NewFaceCache(), nil, nil).LayoutPagedDoc(context.Background(), root, cfg)
+			if err != nil {
+				t.Fatalf("LayoutPagedDoc: %v", err)
+			}
+			bg := firstBackground(pages.Pages[0].Items, color.RGBA{9, 8, 7, 255})
+			if bg == nil {
+				t.Fatal("running element did not paint")
+			}
+			if math.Abs(bg.YPt-c.wantY) > 0.01 {
+				t.Errorf("running element top = %v, want %v", bg.YPt, c.wantY)
+			}
+		})
+	}
+}
+
+// TestMarginContentRect covers the inset and keyword resolution directly,
+// including the text path's helper and an over-large padding.
+func TestMarginContentRect(t *testing.T) {
+	cs := gcss.ComputedStyle{FontSizePt: 10, VerticalAlign: "bottom",
+		PaddingTop: gcss.Length{Value: 1, Unit: gcss.UnitEm}, PaddingLeft: gcss.Length{Value: 4, Unit: gcss.UnitPx},
+		PaddingBottom: gcss.Length{Value: 10, Unit: gcss.UnitPercent}}
+	r, va := marginContentRect(cs, marginRect{x: 0, y: 0, w: 100, h: 50})
+	if want := (marginRect{x: 4, y: 10, w: 96, h: 30}); r != want || va != "bottom" {
+		t.Errorf("marginContentRect = %+v %q, want %+v bottom", r, va, want)
+	}
+	if got := alignedY(r, 8, va); got != 32 {
+		t.Errorf("alignedY bottom = %v, want 32", got)
+	}
+	if _, va := marginContentRect(gcss.ComputedStyle{VerticalAlign: "baseline"}, r); va != "middle" {
+		t.Errorf("baseline resolves to %q, want middle", va)
+	}
+	cs.PaddingTop = gcss.Length{Value: 90, Unit: gcss.UnitPx}
+	if r, _ := marginContentRect(cs, marginRect{w: 100, h: 50}); r.h > 0 {
+		t.Errorf("padding taller than the box left h = %v, want <= 0 (skipped)", r.h)
+	}
+}
+
+// TestMarginTextVerticalAlignAndPadding covers the text margin box path: moving a
+// top-aligned box's padding-top down by 10px moves its baseline down by 10, and a
+// bottom-aligned box's padding-bottom moves it up by the same.
+func TestMarginTextVerticalAlignAndPadding(t *testing.T) {
+	baseline := func(rule string) float64 {
+		t.Helper()
+		page := `@page { size: 400px 200px; margin: 60px; ` + rule + ` }`
+		root := buildRoot(t, `<html><head><style>`+page+`</style></head><body><p>x</p></body></html>`, nil)
+		pages, err := New(layoutfont.NewFaceCache(), nil, nil).LayoutPagedDoc(context.Background(), root, pagedConfigFor(page, 400, 200, false))
+		if err != nil {
+			t.Fatalf("LayoutPagedDoc: %v", err)
+		}
+		y := math.NaN()
+		for _, it := range pages.Pages[0].Items {
+			if it.Kind == layout.GlyphKind && (it.Glyph.YPt < 60 || it.Glyph.YPt > 140) {
+				y = it.Glyph.YPt
+			}
+		}
+		if math.IsNaN(y) {
+			t.Fatalf("%s: no margin box glyph", rule)
+		}
+		return y
+	}
+	top12 := baseline(`@top-center { content: "T"; vertical-align: top; padding-top: 12px }`)
+	top22 := baseline(`@top-center { content: "T"; vertical-align: top; padding-top: 22px }`)
+	if d := top22 - top12; math.Abs(d-10) > 0.01 {
+		t.Errorf("top-aligned baseline moved %v for +10px padding-top, want 10", d)
+	}
+	bot0 := baseline(`@bottom-center { content: "T"; vertical-align: bottom }`)
+	bot10 := baseline(`@bottom-center { content: "T"; vertical-align: bottom; padding-bottom: 10px }`)
+	if d := bot0 - bot10; math.Abs(d-10) > 0.01 {
+		t.Errorf("bottom-aligned baseline moved %v for +10px padding-bottom, want 10", d)
+	}
+	if mid := baseline(`@top-center { content: "T" }`); !(top12 < mid) {
+		t.Errorf("default middle baseline %v should sit below the top-aligned one %v", mid, top12)
 	}
 }

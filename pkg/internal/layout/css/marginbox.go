@@ -68,11 +68,11 @@ func (e *Engine) appendMarginBoxes(items []layout.Item, g pageGeom, pageIndex, p
 			// the text-shrink distribution): the running element is a self-contained block
 			// laid out at the band width, then centered by appendMarginElement. This matches
 			// the single-box-per-edge model (one centered/edge box per side).
-			r := marginBoxRect(it.slot, g)
+			r, valign := marginContentRect(e.marginBoxStyle(it.decls), marginBoxRect(it.slot, g))
 			if r.w <= 0 || r.h <= 0 {
 				continue
 			}
-			items = e.appendMarginElement(items, running[it.element], r, pageIndex+1, pageCount)
+			items = e.placeRunningElementBox(context.Background(), items, withPageText(running[it.element], pageIndex+1, pageCount), r, valign)
 			continue
 		}
 		r := marginBoxRectShared(it.slot, g, boxW)
@@ -97,15 +97,6 @@ func marginElementName(content string) string {
 		return ""
 	}
 	return strings.ToLower(name)
-}
-
-// appendMarginElement places the captured running element box centered within band rect
-// r on 1-based page `page` of `pages`. It delegates to placeRunningElementBox, which
-// re-captures the fragment fresh per call so the shared box is never corrupted across
-// pages. The capture is a self-contained leaf layout, so it uses a background context (the
-// document-level context already gated the main layout).
-func (e *Engine) appendMarginElement(items []layout.Item, box *cssbox.Box, r marginRect, page, pages int) []layout.Item {
-	return e.placeRunningElementBox(context.Background(), items, withPageText(box, page, pages), r)
 }
 
 // withPageText returns box with every BoxText that carries a PageText resolved to its
@@ -141,6 +132,47 @@ func withPageText(box *cssbox.Box, page, pages int) *cssbox.Box {
 	cp := *box
 	cp.Children = kids
 	return &cp
+}
+
+// marginBoxStyle computes a margin box's style: the inherited base (marginStyle)
+// with the box's own declarations over it.
+func (e *Engine) marginBoxStyle(decls []gcss.Declaration) gcss.ComputedStyle {
+	return gcss.Stylesheet{}.ComputeMarginBox(decls, e.marginStyle())
+}
+
+// marginContentRect insets margin box rect r by the box's padding and resolves its
+// vertical-align to "top", "middle" or "bottom" (CSS Paged Media 3 §5.3: a margin
+// box's content is aligned within it like a table cell's). An unset vertical-align,
+// or any other keyword, is middle: the spec's default for the top and bottom edges'
+// boxes. Percentages resolve against the margin box's width; a padding larger than
+// the box leaves an empty rect, which the callers skip.
+func marginContentRect(cs gcss.ComputedStyle, r marginRect) (marginRect, string) {
+	pad := func(l gcss.Length) float64 {
+		v, _ := resolveLen(l, cs.FontSizePt, r.w)
+		return max(v, 0)
+	}
+	t, rt, b, l := pad(cs.PaddingTop), pad(cs.PaddingRight), pad(cs.PaddingBottom), pad(cs.PaddingLeft)
+	r = marginRect{x: r.x + l, y: r.y + t, w: r.w - l - rt, h: r.h - t - b}
+	switch cs.VerticalAlign {
+	case "top", "bottom":
+		return r, cs.VerticalAlign
+	}
+	return r, "middle"
+}
+
+// alignedY returns the top of content of height h aligned in r per valign. Middle
+// content taller than r pins to r's top rather than spilling above it; bottom
+// content grows upward from r's bottom, as table-cell bottom alignment does.
+func alignedY(r marginRect, h float64, valign string) float64 {
+	switch {
+	case valign == "top":
+		return r.y
+	case valign == "bottom":
+		return r.y + r.h - h
+	case h < r.h:
+		return r.y + (r.h-h)/2
+	}
+	return r.y
 }
 
 // resolveMarginContent resolves an @page margin box `content` value to a string for the
@@ -371,7 +403,11 @@ func edgeTriple(slot gcss.MarginBoxSlot) (lead, center, trail gcss.MarginBoxSlot
 // and color (marginStyle) — so a margin box styled `font: bold 9pt sans-serif; color:
 // gray` renders accordingly, and an unstyled one takes the document's font.
 func (e *Engine) appendMarginText(items []layout.Item, text string, decls []gcss.Declaration, r marginRect) []layout.Item {
-	cs := gcss.Stylesheet{}.ComputeMarginBox(decls, e.marginStyle())
+	cs := e.marginBoxStyle(decls)
+	r, valign := marginContentRect(cs, r)
+	if r.w <= 0 || r.h <= 0 {
+		return items
+	}
 	run := inline.Run{
 		Text:   text,
 		Family: cs.FontFamily,
@@ -389,10 +425,14 @@ func (e *Engine) appendMarginText(items []layout.Item, text string, decls []gcss
 	// against (see alignOf, which resolves start/end as LTR for the same reason).
 	line := inline.MakeLine(glyphs)
 	p := inline.Place(alignOf(cs.TextAlign), r.x, r.w, line.WidthPt, inline.CountSpaces(line.Glyphs), true)
-	// Vertical: center the line's text height in the band.
+	// Vertical: align the line's text height in the band per vertical-align (middle
+	// by default; a line taller than the band still centers, overflowing evenly).
 	asc := ascentOfLine(line)
 	textH := line.AscentPt + line.DescentPt
 	baselineY := r.y + (r.h-textH)/2 + asc
+	if valign != "middle" {
+		baselineY = alignedY(r, textH, valign) + asc
+	}
 	x := p.StartX
 	for gi := range line.Glyphs {
 		g := &line.Glyphs[gi]

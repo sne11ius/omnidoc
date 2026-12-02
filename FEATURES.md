@@ -261,7 +261,11 @@ bullet's design rationale is in its PR:
   `string-set`/`string()`; `position: running()`/`content: element()`, where a running element's
   text leaf can depend on the page (`cssbox.Box.PageText`, resolved for each page it is painted on;
   the DOCX header/footer page fields use it); and named-page multi-width reflow. Margin boxes inherit font family, size, weight, style and color from the root element;
-  their own declarations override. `@page`-level font declarations are not applied. The html/body
+  their own declarations override. `@page`-level font declarations are not applied. A margin box's
+  `padding` insets its content and `vertical-align: top | middle | bottom` places it, for text and
+  `element()` boxes alike; an unset value is middle in every box, so the spec's top/bottom defaults
+  for the left and right edges' end boxes are not applied, nor are a margin box's own border,
+  background, margins or size. The html/body
   wrapper's border and background are one box sliced across pages on both the single-geometry and
   the named-page paths: the top edge (with the wrapper's top padding) on the first page only, the
   bottom edge on the last page only, and on every other page the box runs to the content bottom.
@@ -840,6 +844,12 @@ bullet's design rationale is in its PR:
   `w:right`, and a `w:hanging` wider than `w:left`, in the body and in headers/footers (a letterhead
   logo right-aligned past the right margin). They lower to negative CSS margins and text-indent.
   `negative-indent` core fixture + golden, with each paragraph's ink extent asserted by colour.
+- **Header and footer placement follows Word.** The header hangs from the header distance
+  (`w:pgMar w:header`, top-aligned margin box with that padding) and the footer stands on the footer
+  distance (bottom-aligned), instead of each being centered in its margin band. A header taller than
+  the room between its distance and the top margin grows down and starts the body below it; a tall
+  footer grows up and ends the body above it (the running box is measured first and the page margin
+  widened). `header-footer` golden, plus the `header-footer-tall` fixture, both position-asserted.
 
 **HTML/DOCX → PDF writer** (`pkg/internal/pdfwrite`, `WritePDF`):
 
