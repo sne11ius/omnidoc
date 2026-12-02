@@ -90,6 +90,14 @@ var Core = []CoreFixture{
 		Build: headerFooterDocx,
 	},
 	{
+		Name: "table-style",
+		Desc: "tables formatted by table styles: a banded style with header/total-row, first-column " +
+			"and band fills, header text colour, outer and inside borders and cell margins; and a " +
+			"rules-only style whose header row has a thick bottom rule, with a right-aligned column",
+		Pages: 1,
+		Build: tableStyleDocx,
+	},
+	{
 		Name:  "footnote",
 		Desc:  "a footnote reference (superscript marker) with a parsed note",
 		Pages: 1,
@@ -376,6 +384,85 @@ func headerFooterDocx() []byte {
 		AddRel("rId10", relHeader, "header1.xml", "").
 		AddRel("rId11", relFooter, "footer1.xml", "").
 		Bytes()
+}
+
+// Table-style fixture fills, one per conditional format, so a test can tell
+// which format won each cell.
+var (
+	TblHeader = color.RGBA{R: 0x14, G: 0x34, B: 0x66, A: 0xFF} // firstRow: navy
+	TblTotal  = color.RGBA{R: 0x80, G: 0x00, B: 0x80, A: 0xFF} // lastRow: purple
+	TblFirstC = color.RGBA{R: 0x33, G: 0x99, B: 0x33, A: 0xFF} // firstCol: green
+	TblBand1  = color.RGBA{R: 0xFF, G: 0xEE, B: 0x88, A: 0xFF} // band1Horz: yellow
+	TblBand2  = color.RGBA{R: 0xCC, G: 0xEE, B: 0xFF, A: 0xFF} // band2Horz: light blue
+)
+
+const tableStyleStyles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="20"/></w:rPr></w:rPrDefault>
+<w:pPrDefault><w:pPr><w:spacing w:after="160"/></w:pPr></w:pPrDefault></w:docDefaults>
+<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>
+<w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/>
+<w:tblPr><w:tblCellMar><w:left w:w="108" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style>
+<w:style w:type="table" w:styleId="Banded"><w:name w:val="Banded"/><w:basedOn w:val="TableNormal"/>
+<w:pPr><w:spacing w:after="0"/></w:pPr>
+<w:tblPr><w:tblBorders><w:top w:val="single" w:sz="8" w:color="000000"/><w:left w:val="single" w:sz="8" w:color="000000"/>
+<w:bottom w:val="single" w:sz="8" w:color="000000"/><w:right w:val="single" w:sz="8" w:color="000000"/>
+<w:insideH w:val="single" w:sz="4" w:color="666666"/></w:tblBorders>
+<w:tblCellMar><w:top w:w="80" w:type="dxa"/><w:bottom w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr>
+<w:tblStylePr w:type="firstRow"><w:rPr><w:b/><w:color w:val="FFFFFF"/></w:rPr><w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="143466"/></w:tcPr></w:tblStylePr>
+<w:tblStylePr w:type="lastRow"><w:rPr><w:color w:val="FFFFFF"/></w:rPr><w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="800080"/></w:tcPr></w:tblStylePr>
+<w:tblStylePr w:type="firstCol"><w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="339933"/></w:tcPr></w:tblStylePr>
+<w:tblStylePr w:type="band1Horz"><w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="FFEE88"/></w:tcPr></w:tblStylePr>
+<w:tblStylePr w:type="band2Horz"><w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="CCEEFF"/></w:tcPr></w:tblStylePr>
+</w:style>
+<w:style w:type="table" w:styleId="Rules"><w:name w:val="Rules"/><w:basedOn w:val="TableNormal"/>
+<w:pPr><w:spacing w:after="0"/></w:pPr>
+<w:tblPr><w:tblBorders><w:bottom w:val="single" w:sz="4" w:color="999999"/><w:insideH w:val="single" w:sz="4" w:color="999999"/></w:tblBorders>
+<w:tblCellMar><w:top w:w="60" w:type="dxa"/><w:bottom w:w="60" w:type="dxa"/></w:tblCellMar></w:tblPr>
+<w:tblStylePr w:type="firstRow"><w:rPr><w:b/><w:color w:val="143466"/></w:rPr>
+<w:tcPr><w:tcBorders><w:bottom w:val="single" w:sz="24" w:color="143466"/></w:tcBorders></w:tcPr></w:tblStylePr>
+</w:style>
+</w:styles>`
+
+// styledTable builds a w:tbl using style with the given look, a grid of equal
+// columns, and rows of cell texts; a cell text prefixed ">" is right-aligned.
+func styledTable(style, look string, colW int, rows [][]string) string {
+	var sb strings.Builder
+	sb.WriteString(`<w:tbl><w:tblPr><w:tblStyle w:val="` + style + `"/><w:tblW w:w="` + itoa(colW*len(rows[0])) + `" w:type="dxa"/>` +
+		`<w:tblLayout w:type="fixed"/>` + look + `</w:tblPr><w:tblGrid>`)
+	for range rows[0] {
+		sb.WriteString(`<w:gridCol w:w="` + itoa(colW) + `"/>`)
+	}
+	sb.WriteString(`</w:tblGrid>`)
+	for _, row := range rows {
+		sb.WriteString(`<w:tr>`)
+		for _, text := range row {
+			jc := ""
+			if strings.HasPrefix(text, ">") {
+				text, jc = text[1:], `<w:pPr><w:jc w:val="right"/></w:pPr>`
+			}
+			sb.WriteString(`<w:tc><w:tcPr><w:tcW w:w="` + itoa(colW) + `" w:type="dxa"/></w:tcPr><w:p>` + jc +
+				`<w:r><w:t>` + text + `</w:t></w:r></w:p></w:tc>`)
+		}
+		sb.WriteString(`</w:tr>`)
+	}
+	sb.WriteString(`</w:tbl>`)
+	return sb.String()
+}
+
+// tableStyleDocx renders two styled tables. The banded one turns on the header
+// row, total row and first column, so its cells show every precedence: the
+// header and total rows over the first column over the row bands, and the
+// bands counted from the first body row. The rules-only one has no fills, only
+// a thick header rule and thin row lines, and right-aligns its number column.
+func tableStyleDocx() []byte {
+	banded := styledTable("Banded", `<w:tblLook w:firstRow="1" w:lastRow="1" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/>`, 2400,
+		[][]string{{"Item", "Q1", "Q2"}, {"North", "10", "12"}, {"South", "8", "9"}, {"East", "7", "11"}, {"Total", "25", "32"}})
+	rules := styledTable("Rules", `<w:tblLook w:firstRow="1" w:lastRow="0" w:firstColumn="0" w:lastColumn="0" w:noHBand="1" w:noVBand="1"/>`, 2400,
+		[][]string{{"Topic", "Result", "Chapter"}, {"Logistics", "Needs work", ">6"}, {"Payroll", "In order", ">12"}})
+	doc := docOpen + para("", "", "A banded table style:") + banded +
+		para("", "", "A rules-only table style:") + rules + docClose
+	return New().SetDocument(doc).SetStyles(tableStyleStyles).Bytes()
 }
 
 func footnoteDocx() []byte {

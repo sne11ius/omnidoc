@@ -139,21 +139,33 @@ func TestLowerTableStyleMapping(t *testing.T) {
 	if tbl.Style.BorderCollapse != "collapse" {
 		t.Errorf("table BorderCollapse = %q, want collapse", tbl.Style.BorderCollapse)
 	}
-	// Top border: sz 8 eighths -> 1.0pt, solid, red.
-	if tbl.Style.BorderTopWidth != (gcss.Length{Value: 1.0, Unit: gcss.UnitPt}) {
-		t.Errorf("table BorderTopWidth = %+v, want 1pt", tbl.Style.BorderTopWidth)
-	}
-	if tbl.Style.BorderTopStyle != "solid" {
-		t.Errorf("table BorderTopStyle = %q, want solid", tbl.Style.BorderTopStyle)
-	}
-	if tbl.Style.BorderTopColor != red {
-		t.Errorf("table BorderTopColor = %+v, want %+v", tbl.Style.BorderTopColor, red)
-	}
 	if tbl.Style.BackgroundColor != tblFill {
 		t.Errorf("table BackgroundColor = %+v, want %+v", tbl.Style.BackgroundColor, tblFill)
 	}
 
+	// The table's top border lands on the top row's cells (sz 8 eighths ->
+	// 1.0pt, solid, red), not on the table box, so a cell can override it.
 	cell := tbl.Children[0].Children[0]
+	if tbl.Style.BorderTopStyle != "" && tbl.Style.BorderTopStyle != "none" {
+		t.Errorf("table box BorderTopStyle = %q, want none (drawn by the cells)", tbl.Style.BorderTopStyle)
+	}
+	if cell.Style.BorderTopWidth != (gcss.Length{Value: 1.0, Unit: gcss.UnitPt}) {
+		t.Errorf("cell BorderTopWidth = %+v, want 1pt", cell.Style.BorderTopWidth)
+	}
+	if cell.Style.BorderTopStyle != "solid" {
+		t.Errorf("cell BorderTopStyle = %q, want solid", cell.Style.BorderTopStyle)
+	}
+	if cell.Style.BorderTopColor != red {
+		t.Errorf("cell BorderTopColor = %+v, want %+v", cell.Style.BorderTopColor, red)
+	}
+	// No style or table sets cell margins: Word's built-in 108 twips (5.4pt)
+	// left and right, inside the cell's width (border-box, as w:tcW is).
+	if cell.Style.PaddingLeft.Value != 5.4 || cell.Style.PaddingRight.Value != 5.4 || cell.Style.PaddingTop.Value != 0 {
+		t.Errorf("cell padding = %v/%v/%v, want 5.4 left/right, 0 top", cell.Style.PaddingLeft, cell.Style.PaddingRight, cell.Style.PaddingTop)
+	}
+	if cell.Style.BoxSizing != "border-box" {
+		t.Errorf("cell BoxSizing = %q, want border-box", cell.Style.BoxSizing)
+	}
 	if cell.Style.VerticalAlign != "middle" {
 		t.Errorf("cell VerticalAlign = %q, want middle", cell.Style.VerticalAlign)
 	}
@@ -261,5 +273,26 @@ func TestComputeRowSpansGridSpanOffset(t *testing.T) {
 	row1 := tbl.Children[1]
 	if len(row1.Children) != 2 {
 		t.Fatalf("row 1 cells = %d, want 2 (continue dropped)", len(row1.Children))
+	}
+}
+
+// TestLowerTableJustify pins table alignment (w:jc on w:tblPr, here from the
+// table style): centered as two auto margins, right-aligned as an auto left one.
+func TestLowerTableJustify(t *testing.T) {
+	for _, c := range []struct {
+		jc          docx.Justify
+		left, right gcss.LengthUnit
+	}{
+		{docx.JustifyCenter, gcss.UnitAuto, gcss.UnitAuto},
+		{docx.JustifyRight, gcss.UnitAuto, gcss.UnitPx},
+	} {
+		tb := &docx.Table{Grid: []docx.Twips{2000}, Props: docx.TableProps{StyleID: "S", WidthDxa: 2000},
+			Rows: []docx.TableRow{{Cells: []docx.TableCell{{GridSpan: 1}}}}}
+		d := tableDoc(tb)
+		d.Styles = &docx.Styles{ByID: map[string]*docx.Style{"S": {ID: "S", Type: "table", Table: docx.TableProps{Justify: c.jc}}}}
+		tbl := firstTable(t, d)
+		if tbl.Style.MarginLeft.Unit != c.left || tbl.Style.MarginRight.Unit != c.right {
+			t.Errorf("jc %v: margins %v / %v, want units %v / %v", c.jc, tbl.Style.MarginLeft, tbl.Style.MarginRight, c.left, c.right)
+		}
 	}
 }
