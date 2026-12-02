@@ -56,6 +56,7 @@ type renderedPage struct {
 	shadings   []pendingShading
 	extGStates []pendingExtGState
 	forms      []pendingForm
+	anchors    []navAnchor
 	pdfW, pdfH float64
 }
 
@@ -233,6 +234,13 @@ func renderBandsParallel(ctx context.Context, bands []band, embed *fontEmbedder,
 func renderBand(b band, index int, embed *fontEmbedder, opts Options) renderedPage {
 	dev := newPageDeviceWithEmbedder(b.pdfW, b.pdfH, embed)
 	dev.logf = opts.Logf
+	// A re-fragmented page (a pinned page height) shows only [topPt, bottomPt) of
+	// its layout page, starting at the margin; a verbatim page shows all of it.
+	if opts.PageHeightPt > 0 {
+		dev.navClip = true
+		dev.navTop = b.marginPt
+		dev.navBottom = b.marginPt + (b.bottomPt - b.topPt)
+	}
 	mat := render.Translate(b.marginPt, b.marginPt-b.topPt)
 	// Deliberately plain PaintPage, NOT PaintPageWithOptions: this writer's
 	// RenderOffscreen always declines, so EVERY filter in a PDF paints unfiltered
@@ -250,6 +258,7 @@ func renderBand(b band, index int, embed *fontEmbedder, opts Options) renderedPa
 		shadings:   dev.shadings,
 		extGStates: dev.extGStates,
 		forms:      dev.forms,
+		anchors:    dev.anchors,
 		pdfW:       b.pdfW,
 		pdfH:       b.pdfH,
 	}
@@ -282,7 +291,8 @@ func assemble(out io.Writer, rendered []renderedPage, embed *fontEmbedder, opts 
 	}
 
 	var kids []object
-	for _, rp := range rendered {
+	pageRefs := make([]Ref, len(rendered))
+	for i, rp := range rendered {
 		if rp.content == nil {
 			continue // failed/skipped band
 		}
@@ -345,11 +355,16 @@ func assemble(out io.Writer, rendered []renderedPage, embed *fontEmbedder, opts 
 			"Resources": res,
 		})
 		kids = append(kids, pageRef)
+		pageRefs[i] = pageRef
 	}
 
 	w.put(pagesRef, Dict{"Type": Name("Pages"), "Kids": Array(kids), "Count": Int(int64(len(kids)))})
+	catalogDict := Dict{"Type": Name("Catalog"), "Pages": pagesRef}
+	if outline := writeOutline(w, collectOutline(rendered, pageRefs)); outline != 0 {
+		catalogDict["Outlines"] = outline
+	}
 	catalog := w.alloc()
-	w.put(catalog, Dict{"Type": Name("Catalog"), "Pages": pagesRef})
+	w.put(catalog, catalogDict)
 	w.setRoot(catalog)
 	if opts.Title != "" {
 		info := w.alloc()

@@ -18,6 +18,9 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   with a `Workbook` or `Book` stream, and every output format converts from it. Errors:
   `ErrNotXLS`, `ErrEncrypted`, `ErrUnsupportedVersion` (BIFF2–4), `ErrCorrupt`, `ErrTooLarge`.
 - `xlsx.DefaultColWidthFor`, the default column width for a base width and a default font.
+- **PDF document outline.** `WritePDF` writes a bookmark tree from the document's headings:
+  HTML `h1`–`h6`, DOCX paragraphs with an outline level. Documents without headings are unchanged.
+- `docx.ParagraphProps.OutlineLvl`/`HasOutlineLvl`: `w:outlineLvl` is read and written.
 
 ### Changed
 
