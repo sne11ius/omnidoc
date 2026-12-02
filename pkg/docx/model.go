@@ -288,29 +288,39 @@ const (
 	VAlignBottom
 )
 
-// BoxBorders holds the four edge borders of a table, cell, or paragraph.
+// BoxBorders holds the four edge borders of a table, cell, or paragraph. Between
+// and Bar exist only on paragraphs (w:pBdr): Between is drawn between the
+// paragraphs of a border group, Bar is a vertical rule beside the paragraph.
 type BoxBorders struct {
 	Top, Bottom, Left, Right Border
+	Between, Bar             Border
 }
 
-// Border is one edge border (w:tblBorders/w:tcBorders child). SizeEighthPt is
-// w:sz in eighths of a point. None is true when style="nil"/"none". Style is
-// the ST_Border style name as written ("single", "dashed", "dotted", "double",
-// ...), or "" when the edge is unset/none — rendering treats every non-none
-// style as a solid rule, but the name round-trips for conversion.
+// Border is one edge border (w:pBdr/w:tblBorders/w:tcBorders child).
+// SizeEighthPt is w:sz in eighths of a point. None is true when
+// style="nil"/"none". Style is the ST_Border style name as written ("single",
+// "dashed", "dotted", "double", ...), or "" when the edge is unset/none.
+// SpacePt is w:space, the gap in points between the border and the text it
+// surrounds. HasColor false means w:color is absent or "auto".
 type Border struct {
 	None         bool
 	Style        string
 	SizeEighthPt int
+	SpacePt      int
 	Color        color.RGBA
 	HasColor     bool
 }
 
-// Shading is a cell/table background fill (w:shd). HasFill distinguishes an
-// explicit fill from "unset"/"auto".
+// Shading is a w:shd: a Pattern (w:val) drawn in Color over the background
+// Fill. Pattern "" is "clear" (no pattern, the fill alone); HasColor and
+// HasFill false mean the attribute is absent or "auto". The zero value is
+// "no shading". Use Effective for the single colour a renderer paints.
 type Shading struct {
-	Fill    color.RGBA
-	HasFill bool
+	Pattern  string
+	Color    color.RGBA
+	HasColor bool
+	Fill     color.RGBA
+	HasFill  bool
 }
 
 // Run is a w:r: a span of text sharing run-level (character) properties, plus an
@@ -427,11 +437,13 @@ type ParagraphProps struct {
 	HasIndentLeft, HasIndentRight, HasFirstLine bool
 	// PageBreakBefore forces the paragraph to start a new page (w:pageBreakBefore).
 	PageBreakBefore bool
-	// Borders are the paragraph borders (w:pBdr top/left/bottom/right), or nil
-	// when unset. The between/bar edges are not modeled. Rendering ignores
-	// paragraph borders today; the field round-trips for conversion (the
-	// HorizontalRule style carries its visible bottom rule here).
+	// Borders are the paragraph borders (w:pBdr), or nil when unset. Each edge
+	// cascades on its own: a zero-value edge inherits from the style chain.
 	Borders *BoxBorders
+	// Shading is the paragraph shading (w:shd), or nil when unset. A non-nil
+	// value overrides the style chain even when it paints nothing (val="nil",
+	// or "clear" with fill="auto").
+	Shading *Shading
 	// NumID/ILvl are the list membership from w:numPr (numId + ilvl); HasNum marks
 	// them set. A paragraph with HasNum lowers to a list item.
 	NumID  int
