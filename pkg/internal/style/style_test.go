@@ -121,3 +121,54 @@ func TestDefaultsWhenNoStyles(t *testing.T) {
 		t.Errorf("default color = %v, want opaque black", eff.Color)
 	}
 }
+
+// TestParagraphBordersCascadePerEdge pins that w:pBdr cascades edge by edge
+// down docDefaults → basedOn → direct, that an explicit nil edge removes an
+// inherited one, and that w:shd cascades as a whole, including an explicit
+// clear/auto that removes an inherited fill.
+func TestParagraphBordersCascadePerEdge(t *testing.T) {
+	navy := color.RGBA{0x14, 0x34, 0x66, 0xff}
+	gold := color.RGBA{0xF5, 0xB4, 0x00, 0xff}
+	pale := color.RGBA{0xEA, 0xEF, 0xF5, 0xff}
+	thin := docx.Border{Style: "single", SizeEighthPt: 4, SpacePt: 4, Color: pale, HasColor: true}
+	d := &docx.Document{Styles: &docx.Styles{
+		DocDefaultPara: docx.ParagraphProps{Borders: &docx.BoxBorders{Bottom: thin}},
+		ByID: map[string]*docx.Style{
+			"Rec": {ID: "Rec", Type: "paragraph", Para: docx.ParagraphProps{
+				Borders: &docx.BoxBorders{Top: thin, Left: docx.Border{Style: "single", SizeEighthPt: 28, SpacePt: 8, Color: navy, HasColor: true}},
+				Shading: &docx.Shading{Fill: pale, HasFill: true},
+			}},
+			// Only the bar colour changes: the other edges and the fill inherit.
+			"RecRequired": {ID: "RecRequired", Type: "paragraph", BasedOn: "Rec", Para: docx.ParagraphProps{
+				Borders: &docx.BoxBorders{Left: docx.Border{Style: "single", SizeEighthPt: 28, SpacePt: 8, Color: gold, HasColor: true}},
+			}},
+		},
+	}}
+	r := NewResolver(d, nil)
+
+	eff := r.EffectiveParagraph(docx.ParagraphProps{StyleID: "RecRequired"})
+	if eff.Borders.Left.Color != gold || eff.Borders.Top != thin || eff.Borders.Bottom != thin {
+		t.Errorf("borders = %+v, want gold left from RecRequired, top from Rec, bottom from docDefaults", eff.Borders)
+	}
+	if !eff.HasShading || eff.Shading != pale {
+		t.Errorf("shading = %v %v, want inherited %v", eff.Shading, eff.HasShading, pale)
+	}
+
+	// Direct formatting removes the inherited top edge and the fill.
+	eff = r.EffectiveParagraph(docx.ParagraphProps{
+		StyleID: "RecRequired",
+		Borders: &docx.BoxBorders{Top: docx.Border{None: true}},
+		Shading: &docx.Shading{},
+	})
+	if !eff.Borders.Top.None || eff.Borders.Left.Color != gold {
+		t.Errorf("direct nil top: borders = %+v, want top none and gold left kept", eff.Borders)
+	}
+	if eff.HasShading {
+		t.Errorf("direct clear/auto shading still paints %v", eff.Shading)
+	}
+
+	// The style table itself is not mutated by the per-edge merge.
+	if d.Styles.ByID["Rec"].Para.Borders.Bottom != (docx.Border{}) {
+		t.Errorf("merge mutated the Rec style: %+v", d.Styles.ByID["Rec"].Para.Borders)
+	}
+}
