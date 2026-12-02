@@ -296,3 +296,34 @@ func TestLowerTableJustify(t *testing.T) {
 		}
 	}
 }
+
+// TestLowerTableBordersInsideMargins pins Word's cell geometry: a cell margin is
+// measured from the gridline and the border is drawn over it, so a border must
+// not add to the row height. The collapsed CSS border puts half of the wider
+// shared edge inside each cell, so that half comes off the padding: here a
+// 1.5pt rule under the header takes 0.75pt off the 3pt margins on both sides of
+// it, a 0.5pt inside rule 0.25pt, and an edge without a border nothing.
+func TestLowerTableBordersInsideMargins(t *testing.T) {
+	thin := docx.Border{Style: "single", SizeEighthPt: 4}
+	tb := &docx.Table{Grid: []docx.Twips{2000}, Props: docx.TableProps{StyleID: "S"}}
+	for range 3 {
+		tb.Rows = append(tb.Rows, docx.TableRow{Cells: []docx.TableCell{{GridSpan: 1}}})
+	}
+	d := tableDoc(tb)
+	d.Styles = &docx.Styles{ByID: map[string]*docx.Style{"S": {ID: "S", Type: "table",
+		Table: docx.TableProps{Borders: docx.BoxBorders{InsideH: thin},
+			CellMargins: docx.CellMargins{Top: 60, Bottom: 60, HasTop: true, HasBottom: true}},
+		Conditional: map[string]*docx.TableStyleCond{"firstRow": {Cell: docx.CellProps{
+			Borders: docx.BoxBorders{Bottom: docx.Border{Style: "single", SizeEighthPt: 12}}}}},
+	}}}
+	tbl := firstTable(t, d)
+	pad := func(row int) (top, bottom float64) {
+		cs := tbl.Children[row].Children[0].Style
+		return cs.PaddingTop.Value, cs.PaddingBottom.Value
+	}
+	for row, want := range [][2]float64{{3, 2.25}, {2.25, 2.75}, {2.75, 3}} {
+		if top, bottom := pad(row); top != want[0] || bottom != want[1] {
+			t.Errorf("row %d padding top/bottom = %v/%v, want %v/%v", row, top, bottom, want[0], want[1])
+		}
+	}
+}
