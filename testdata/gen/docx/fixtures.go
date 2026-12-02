@@ -73,8 +73,10 @@ var Core = []CoreFixture{
 		Build: listDocx,
 	},
 	{
-		Name:  "hyperlink",
-		Desc:  "a paragraph with an external hyperlink (link-styled text)",
+		Name: "hyperlink",
+		Desc: "hyperlinks that look the way their runs say, as in Word: one with no formatting " +
+			"(plain text), one in the Hyperlink character style (blue, underlined), and an " +
+			"in-document link formatted italic navy without underline",
 		Pages: 1,
 		Build: hyperlinkDocx,
 	},
@@ -459,14 +461,31 @@ func listNumberTabDocx() []byte {
 const relHyperlink = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink"
 const relImage = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"
 
+// Hyperlink fixture colours: the Hyperlink character style's, and an
+// in-document link's own direct formatting.
+var (
+	LinkStyleBlue = color.RGBA{R: 0x05, G: 0x63, B: 0xC1, A: 0xFF}
+	LinkOwnNavy   = color.RGBA{R: 0x14, G: 0x34, B: 0x66, A: 0xFF}
+)
+
+const hyperlinkStyles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/>
+<w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr></w:style>
+</w:styles>`
+
 func hyperlinkDocx() []byte {
 	p := `<w:p>` +
 		`<w:r><w:t xml:space="preserve">Visit </w:t></w:r>` +
 		`<w:hyperlink r:id="rId5"><w:r><w:t>the project</w:t></w:r></w:hyperlink>` +
 		`<w:r><w:t xml:space="preserve"> for more.</w:t></w:r>` +
-		`</w:p>`
+		`</w:p>` +
+		`<w:p><w:r><w:t xml:space="preserve">Styled: </w:t></w:r>` +
+		`<w:hyperlink r:id="rId5"><w:r><w:rPr><w:rStyle w:val="Hyperlink"/></w:rPr><w:t>blue and underlined</w:t></w:r></w:hyperlink></w:p>` +
+		`<w:p><w:bookmarkStart w:id="0" w:name="target"/><w:r><w:t xml:space="preserve">Own formatting: </w:t></w:r><w:bookmarkEnd w:id="0"/>` +
+		`<w:hyperlink w:anchor="target"><w:r><w:rPr><w:i/><w:color w:val="143466"/></w:rPr><w:t>italic navy, no underline</w:t></w:r></w:hyperlink></w:p>`
 	doc := docOpenR + p + docClose
-	return New().SetDocument(doc).
+	return New().SetDocument(doc).SetStyles(hyperlinkStyles).
 		AddRel("rId5", relHyperlink, "https://example.com/", "External").
 		Bytes()
 }
