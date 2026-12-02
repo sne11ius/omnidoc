@@ -183,6 +183,11 @@ type ComputedStyle struct {
 	// are spaces), so keep-all's observable effect here is that it suppresses
 	// overflow-wrap breaking of the affected text.
 	WordBreak string
+	// PunctBreaks adds Word's break opportunities inside a word, after hyphens and
+	// dashes and before an opening bracket that follows punctuation (see
+	// inline.Run.PunctBreaks). No CSS property sets it; the DOCX lowering does.
+	// Inherited.
+	PunctBreaks bool
 
 	// LetterSpacing and WordSpacing are the CSS Text 3 spacing properties, both
 	// inherited, both initial "normal" (modeled as the zero Length — see
@@ -894,6 +899,7 @@ func inheritFrom(parent ComputedStyle) ComputedStyle {
 	cs.WhiteSpace = parent.WhiteSpace
 	cs.OverflowWrap = parent.OverflowWrap // CSS Text 3: overflow-wrap is inherited
 	cs.WordBreak = parent.WordBreak       // CSS Text 3: word-break is inherited
+	cs.PunctBreaks = parent.PunctBreaks
 	// CSS Text 3: letter-spacing and word-spacing are inherited. The inherited value
 	// is the SPECIFIED length, so an em value re-resolves against each descendant's
 	// own font size (a 0.1em tracking set on <body> tracks a larger heading more
