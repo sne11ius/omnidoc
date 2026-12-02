@@ -2,6 +2,7 @@ package docx
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -96,6 +97,14 @@ var Core = []CoreFixture{
 			"results say 9 and must not show",
 		Pages: 3,
 		Build: pageFieldsDocx,
+	},
+	{
+		Name: "tab-stops",
+		Desc: "custom tab stops of every alignment, a dot leader from a style whose own stop the " +
+			"paragraph clears, decimal alignment, default stops from w:defaultTabStop under an " +
+			"indent, a hanging indent's implicit stop, and justification after the last tab",
+		Pages: 1,
+		Build: tabStopsDocx,
 	},
 	{
 		Name:  "footnote",
@@ -412,6 +421,55 @@ func pageFieldsDocx() []byte {
 		AddPart("footer1.xml", ctFooter, ftr).
 		AddRel("rId10", relHeader, "header1.xml", "").
 		AddRel("rId11", relFooter, "footer1.xml", "").
+		Bytes()
+}
+
+// tabStopsDocx exercises DOCX tab stops end to end on a Letter page (1in margins,
+// so a stop at pos twips sits at 72 + pos/20 points). Every number the
+// docx_tabs_test assertions rely on is stated next to the paragraph.
+func tabStopsDocx() []byte {
+	tabs := func(stops ...string) string { return "<w:tabs>" + strings.Join(stops, "") + "</w:tabs>" }
+	tab := func(val string, pos int, leader string) string {
+		l := ""
+		if leader != "" {
+			l = ` w:leader="` + leader + `"`
+		}
+		return fmt.Sprintf(`<w:tab w:val="%s"%s w:pos="%d"/>`, val, l, pos)
+	}
+	p := func(pPr, text string) string {
+		return "<w:p><w:pPr>" + pPr + `</w:pPr><w:r><w:t xml:space="preserve">` +
+			strings.ReplaceAll(text, "\t", `</w:t><w:tab/><w:t xml:space="preserve">`) + "</w:t></w:r></w:p>"
+	}
+	body := docOpen +
+		// Left at 1440 (144pt), center at 4680 (306pt), right at 9360 (540pt, the margin).
+		p(tabs(tab("left", 1440, ""), tab("center", 4680, ""), tab("right", 9360, "")), "Name\tleft-aligned\tCentered title\tRight at margin") +
+		// The TOC style brings a stop at 2880 and a dotted right stop at 9360; the
+		// paragraph clears 2880, so the tab runs the dots to the margin.
+		p(`<w:pStyle w:val="TOC1"/>`+tabs(tab("clear", 2880, "")), "1. Introduction\t3") +
+		p(`<w:pStyle w:val="TOC1"/>`+tabs(tab("clear", 2880, "")), "2. A much longer chapter title\t17") +
+		// Decimal at 4320 (288pt): both separators line up there.
+		p(tabs(tab("decimal", 4320, "")), "Net\t1234.50") +
+		p(tabs(tab("decimal", 4320, "")), "Tax\t7.25") +
+		// No custom stops, left indent 720 (36pt), default stops every 708 from the
+		// margin: 708 is left of the indent, so the tabs land at 1416 and 2124.
+		p(`<w:ind w:left="720"/>`, "a\tb\tc") +
+		// Hanging indent: left 2160, hanging 1440. The first line starts at 720 and
+		// its tab stops at the left indent, 2160 (180pt), where the wrapped lines start.
+		p(`<w:ind w:left="2160" w:hanging="1440"/>`, "Label:\tA hanging paragraph whose text after the tab starts at the left indent, "+
+			"so that every wrapped line lines up under its first word.") +
+		// Justified: the text after the tab stretches; "Term" and the tab do not move.
+		p(`<w:jc w:val="both"/>`+tabs(tab("left", 1440, "")), "Term\tThe definition is justified from the tab stop to the "+
+			"right margin, and only its own spaces stretch, never the space the tab leaves.") +
+		docClose
+	styles := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">` +
+		`<w:style w:type="paragraph" w:styleId="TOC1"><w:name w:val="toc 1"/><w:pPr>` +
+		tabs(tab("left", 2880, ""), tab("right", 9360, "dot")) + `</w:pPr></w:style></w:styles>`
+	settings := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:defaultTabStop w:val="708"/></w:settings>`
+	return New().SetDocument(body).SetStyles(styles).
+		AddPart("settings.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml", settings).
+		AddRel("rId20", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings", "settings.xml", "").
 		Bytes()
 }
 

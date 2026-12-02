@@ -797,6 +797,20 @@ bullet's design rationale is in its PR:
   other `w:fmt` values show decimal; and since pagination is not split by section, the first
   section's start numbers the whole document, a later section's restart is not applied, and
   `SECTIONPAGES` is the document's page count (exact for one section). See BACKLOG M6–M8.
+- **Tab stops** (`pkg/docx` `TabStop.Leader`, `Document.DefaultTabStop`; `pkg/internal/style`
+  cascade; `pkg/internal/cssbox/tabs.go`; engine `gcss.TabStops` +
+  `pkg/internal/layout/css/tabstops.go`; `tab-stops` golden): a run's `w:tab` goes to the next stop
+  right of the pen, measured from the text margin. Custom stops (`w:tabs`) combine down the
+  cascade (docDefaults, the `basedOn` chain, direct formatting), where a level's stop replaces an
+  inherited one at the same position and `clear` removes it. `left`/`start`, `center`, `right`/`end`
+  and `decimal` (aligning the first `.`, else the first `,`) stops are supported, with `dot`,
+  `hyphen`, `underscore` and `middleDot` leaders (`heavy` draws as underscores). Beyond the last
+  custom stop the default stops apply, every `w:defaultTabStop` (from `word/settings.xml`, else
+  Word's 720 twips) from the margin. A hanging first line also stops at the left indent. Tabs are
+  placed per line before the line is broken, so the breaker sees their real width, and a
+  justified line stretches only the text after its last tab. Not yet (BACKLOG M9): `w:ptab`,
+  `bar` stops, tabs in RTL paragraphs, list-number suffix tabs, and tab widths in intrinsic
+  (shrink-to-fit) sizing, which still use CSS tab-size columns.
 
 **HTML/DOCX → PDF writer** (`pkg/internal/pdfwrite`, `WritePDF`):
 
