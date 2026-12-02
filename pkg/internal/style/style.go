@@ -1,11 +1,13 @@
 // Package style resolves WordprocessingML's style cascade into the effective
 // run and paragraph properties used by the reflow layout engine.
 //
-// The cascade has three layers, applied lowest-to-highest:
+// The cascade has these layers, applied lowest-to-highest (ECMA-376 §17.7.2):
 //
 //  1. document defaults (w:docDefaults)
-//  2. the named style chain (w:pStyle / w:rStyle, following w:basedOn to the root)
-//  3. direct formatting on the run/paragraph (w:rPr / w:pPr)
+//  2. inside a table cell, the table style and the conditional formats that
+//     select the cell (see table.go)
+//  3. the named style chain (w:pStyle / w:rStyle, following w:basedOn to the root)
+//  4. direct formatting on the run/paragraph (w:rPr / w:pPr)
 //
 // A property set at a higher layer overrides a lower one; an unset property
 // inherits. The Resolver memoizes each style's fully-merged properties so
@@ -30,6 +32,11 @@ type Resolver struct {
 	// EffectiveRun/EffectiveParagraph do no chain walking.
 	mergedRun  map[string]docx.RunProps
 	mergedPara map[string]docx.ParagraphProps
+
+	// tableRun/tablePara are the table-style layer of the table cell being
+	// resolved (WithTableLayer): above docDefaults, below the paragraph style.
+	tableRun  docx.RunProps
+	tablePara docx.ParagraphProps
 }
 
 // defaults applied when the document supplies neither a value nor a style: 11pt
@@ -164,6 +171,7 @@ func (r *Resolver) EffectiveRun(p docx.ParagraphProps, run docx.RunProps) Effect
 	if r.styles != nil {
 		merged = r.styles.DocDefaultRun
 	}
+	merged = mergeRun(merged, r.tableRun)
 	if styleID := r.effectiveParaStyleID(p); styleID != "" {
 		merged = mergeRun(merged, r.mergedRun[styleID])
 	}
@@ -218,6 +226,7 @@ func (r *Resolver) EffectiveParagraph(p docx.ParagraphProps) EffectiveParagraph 
 	if r.styles != nil {
 		merged = r.styles.DocDefaultPara
 	}
+	merged = mergePara(merged, r.tablePara)
 	if styleID := r.effectiveParaStyleID(p); styleID != "" {
 		merged = mergePara(merged, r.mergedPara[styleID])
 	}
@@ -368,6 +377,7 @@ func mergeBorders(base *docx.BoxBorders, over docx.BoxBorders) *docx.BoxBorders 
 	for _, e := range []struct{ dst, src *docx.Border }{
 		{&out.Top, &over.Top}, {&out.Left, &over.Left}, {&out.Bottom, &over.Bottom},
 		{&out.Right, &over.Right}, {&out.Between, &over.Between}, {&out.Bar, &over.Bar},
+		{&out.InsideH, &over.InsideH}, {&out.InsideV, &over.InsideV},
 	} {
 		if *e.src != (docx.Border{}) {
 			*e.dst = *e.src
