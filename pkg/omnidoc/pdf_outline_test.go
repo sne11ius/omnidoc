@@ -64,8 +64,13 @@ func pdfTextString(s string) string {
 
 func writePDFBytes(t *testing.T, doc *Document) []byte {
 	t.Helper()
+	return writePDFBytesOpts(t, doc, PDFOptions{})
+}
+
+func writePDFBytesOpts(t *testing.T, doc *Document, opts PDFOptions) []byte {
+	t.Helper()
 	var buf bytes.Buffer
-	if err := doc.WritePDF(context.Background(), &buf, PDFOptions{}); err != nil {
+	if err := doc.WritePDF(context.Background(), &buf, opts); err != nil {
 		t.Fatalf("WritePDF: %v", err)
 	}
 	return buf.Bytes()

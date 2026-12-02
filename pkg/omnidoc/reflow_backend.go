@@ -18,6 +18,7 @@ import (
 	"github.com/nathanstitt/omnidoc/pkg/internal/layout/cssbox"
 	layoutfont "github.com/nathanstitt/omnidoc/pkg/internal/layout/font"
 	"github.com/nathanstitt/omnidoc/pkg/internal/layout/paint"
+	"github.com/nathanstitt/omnidoc/pkg/internal/pdfwrite"
 	"github.com/nathanstitt/omnidoc/pkg/internal/raster"
 	"github.com/nathanstitt/omnidoc/pkg/internal/render"
 	"github.com/nathanstitt/omnidoc/pkg/internal/style"
@@ -39,6 +40,10 @@ type reflowRenderer struct {
 	// loader resolves the document's image refs for conversion backends that embed
 	// media (the DOCX writer). nil is tolerated (images degrade to alt text).
 	loader resource.ResourceLoader
+	// info is the source document's own metadata (a DOCX's core properties and
+	// language), which the PDF writer turns into /Info and /Lang. Zero for a
+	// format that carries none.
+	info pdfwrite.Options
 }
 
 // OpenDOCXFile reads and parses a .docx file at path, lays out all pages, and
@@ -100,7 +105,23 @@ func docxDocument(ctx context.Context, d *docx.Document) (*Document, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("omnidoc: open docx: %w", err)
 	}
-	return &Document{r: &reflowRenderer{pages: pages, root: root, loader: docxcssbox.MediaLoader(d)}, format: FormatDOCX}, nil
+	return &Document{r: &reflowRenderer{pages: pages, root: root, loader: docxcssbox.MediaLoader(d), info: docxInfo(d)}, format: FormatDOCX}, nil
+}
+
+// docxInfo maps a DOCX's metadata onto the PDF writer's: the core properties to
+// /Info, and the language to /Lang — the core properties' dc:language, else the
+// document defaults' w:lang, which is where Word records the language a document
+// is written in.
+func docxInfo(d *docx.Document) pdfwrite.Options {
+	var info pdfwrite.Options
+	if c := d.Core; c != nil {
+		info.Title, info.Subject, info.Author, info.Keywords = c.Title, c.Subject, c.Creator, c.Keywords
+		info.Created, info.Modified, info.Lang = c.Created, c.Modified, c.Language
+	}
+	if info.Lang == "" && d.Styles != nil {
+		info.Lang = d.Styles.DocDefaultRun.Lang
+	}
+	return info
 }
 
 // docxPageSheet synthesizes an @page stylesheet carrying the DOCX section's page
@@ -127,10 +148,16 @@ func docxPageSheet(g docxcssbox.PageGeometry, hasHeader, hasFooter bool) gcss.St
 
 // reflowPages is implemented by renderers backed by *layout.Pages, so the PDF writer
 // can drive the same laid-out pages the rasterizer uses.
-type reflowPages interface{ layoutPages() *layout.Pages }
+type reflowPages interface {
+	layoutPages() *layout.Pages
+	documentInfo() pdfwrite.Options
+}
 
 // layoutPages exposes the laid-out pages for the PDF writer (WritePDF).
 func (r *reflowRenderer) layoutPages() *layout.Pages { return r.pages }
+
+// documentInfo exposes the source document's metadata for the PDF writer.
+func (r *reflowRenderer) documentInfo() pdfwrite.Options { return r.info }
 
 // paintVector paints page index onto dev, which is any render.Device, mapping
 // document space to device space at scale (device units per point).

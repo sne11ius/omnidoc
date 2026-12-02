@@ -19,7 +19,9 @@ type PDFOptions struct {
 	// Print, when true, makes the cascade honor @media print rules (and exclude
 	// screen-only rules). Default false (screen context).
 	Print bool
-	// Title sets the PDF /Info /Title metadata.
+	// Title sets the PDF /Info /Title metadata. When empty, the document's own
+	// title is used (a DOCX's core-properties title). A title also makes viewers
+	// show it in place of the file name (/DisplayDocTitle).
 	Title string
 	// Workers caps the goroutines used to render pages concurrently. Defaults to
 	// GOMAXPROCS when zero (matching RasterOptions.Workers).
@@ -65,7 +67,16 @@ func (d *Document) WritePDF(ctx context.Context, out io.Writer, opts PDFOptions)
 	if !ok {
 		return fmt.Errorf("omnidoc: WritePDF: %w", ErrNoStructure)
 	}
-	if err := pdfwrite.WriteDocument(ctx, out, rp.layoutPages(), opts.toWriterOptions()); err != nil {
+	wopts := opts.toWriterOptions()
+	// The document's own metadata fills what the caller left unset. Only the
+	// title is a caller option today; the rest comes from the document alone.
+	info := rp.documentInfo()
+	if wopts.Title == "" {
+		wopts.Title = info.Title
+	}
+	wopts.Subject, wopts.Author, wopts.Keywords = info.Subject, info.Author, info.Keywords
+	wopts.Created, wopts.Modified, wopts.Lang = info.Created, info.Modified, info.Lang
+	if err := pdfwrite.WriteDocument(ctx, out, rp.layoutPages(), wopts); err != nil {
 		return fmt.Errorf("omnidoc: write pdf: %w", err)
 	}
 	return nil
