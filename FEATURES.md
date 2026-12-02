@@ -803,7 +803,7 @@ bullet's design rationale is in its PR:
   demotes a Heading paragraph to body text), falling back to a `HeadingN` style id when no level is
   set anywhere. A skipped level nests under the nearest shallower heading. Titles are the heading's
   text with whitespace collapsed (a numbered DOCX heading keeps its number) and go out as
-  PDFDocEncoding when plain ASCII, UTF-16BE otherwise.
+  PDFDocEncoding when plain ASCII, UTF-16BE otherwise; `/Info /Title` uses the same encoding.
   Entries are in source order although floats and positioned boxes paint in their own layers, a
   heading split across pages yields one entry, and a heading inside a running header or margin box
   is not an entry (it repeats on every page). All items are written open. The position travels as

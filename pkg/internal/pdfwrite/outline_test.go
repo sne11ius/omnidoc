@@ -146,3 +146,17 @@ func TestTextString(t *testing.T) {
 		t.Errorf("UTF-16BE round trip: %q -> %q", in, got)
 	}
 }
+
+// TestInfoTitleIsTextString: a non-ASCII /Info /Title is a UTF-16BE text string,
+// not raw UTF-8 bytes a reader would decode as PDFDocEncoding.
+func TestInfoTitleIsTextString(t *testing.T) {
+	data := writeDoc(t, &layout.Pages{Pages: []layout.Page{tallTextPage(t, 100)}}, Options{Title: "Geschäftsbericht"})
+	doc, err := pdf.Parse(data)
+	if err != nil {
+		t.Fatalf("parse output: %v", err)
+	}
+	title, _ := doc.GetDict(doc.Trailer()["Info"])["Title"].(pdf.String)
+	if got := decodeText(string(title)); got != "Geschäftsbericht" || !strings.HasPrefix(string(title), "\xfe\xff") {
+		t.Errorf("/Title = %q (decoded %q), want UTF-16BE \"Geschäftsbericht\"", title, got)
+	}
+}
