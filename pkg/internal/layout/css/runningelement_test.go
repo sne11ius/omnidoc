@@ -60,8 +60,8 @@ func TestPlaceRunningElementBoxIdempotent(t *testing.T) {
 	e := New(nil, nil, nil)
 	r1 := marginRect{x: 0, y: 0, w: 200, h: 40}
 	r2 := marginRect{x: 30, y: 90, w: 200, h: 40}
-	items1 := e.placeRunningElementBox(context.Background(), nil, box, r1)
-	items2 := e.placeRunningElementBox(context.Background(), nil, box, r2)
+	items1 := e.placeRunningElementBox(context.Background(), nil, box, r1, "middle")
+	items2 := e.placeRunningElementBox(context.Background(), nil, box, r2, "middle")
 	if len(items1) == 0 || len(items2) == 0 {
 		t.Fatalf("placeRunningElementBox emitted no items (%d, %d)", len(items1), len(items2))
 	}

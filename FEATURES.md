@@ -256,7 +256,11 @@ bullet's design rationale is in its PR:
   fragmentation; running headers and footers with page counters; `@page marks`/`bleed`;
   `string-set`/`string()`; `position: running()`/`content: element()`; and named-page multi-width
   reflow. Margin boxes inherit font family, size, weight, style and color from the root element;
-  their own declarations override. `@page`-level font declarations are not applied. The html/body
+  their own declarations override. `@page`-level font declarations are not applied. A margin box's
+  `padding` insets its content and `vertical-align: top | middle | bottom` places it, for text and
+  `element()` boxes alike; an unset value is middle in every box, so the spec's top/bottom defaults
+  for the left and right edges' end boxes are not applied, nor are a margin box's own border,
+  background, margins or size. The html/body
   wrapper's border and background are one box sliced across pages on both the single-geometry and
   the named-page paths: the top edge (with the wrapper's top padding) on the first page only, the
   bottom edge on the last page only, and on every other page the box runs to the content bottom.
