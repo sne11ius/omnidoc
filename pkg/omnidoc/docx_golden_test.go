@@ -197,3 +197,67 @@ func readPNG(t *testing.T, path string) *image.RGBA {
 	}
 	return rgba
 }
+
+// TestDOCXNegativeIndentExtents checks how far each paragraph of the
+// negative-indent fixture reaches into the page margin, by the extent of its own
+// text colour. Letter at 72 DPI is 612pt wide with 1in (72pt) margins; glyph
+// side bearings keep ink a point or two inside the line box, hence the slack.
+func TestDOCXNegativeIndentExtents(t *testing.T) {
+	t.Parallel()
+	var fixture gendocx.CoreFixture
+	for _, f := range gendocx.Core {
+		if f.Name == "negative-indent" {
+			fixture = f
+		}
+	}
+	doc, err := OpenDOCXBytes(fixture.Bytes())
+	if err != nil {
+		t.Fatalf("OpenDOCXBytes: %v", err)
+	}
+	img, err := doc.RasterizePage(context.Background(), 0, RasterOptions{DPI: goldenDPI, BundledFonts: true})
+	if err != nil {
+		t.Fatalf("RasterizePage: %v", err)
+	}
+	rgba := img.(*image.RGBA)
+	const slack = 5
+	for _, c := range []struct {
+		name  string
+		col   color.RGBA
+		right bool // check the right extent instead of the left
+		want  int
+	}{
+		{"w:left=-720", gendocx.NegIndentLeft, false, 72 - 36},
+		{"w:hanging=1080 past w:left=0", gendocx.NegIndentHanging, false, 72 - 54},
+		{"jc=right w:right=-1080", gendocx.NegIndentRight, true, 612 - 72 + 54},
+		{"header jc=right w:right=-720", gendocx.NegIndentHeader, true, 612 - 72 + 36},
+	} {
+		lo, hi, ok := colourExtentX(rgba, c.col)
+		if !ok {
+			t.Errorf("%s: no ink of its colour", c.name)
+			continue
+		}
+		got := lo
+		if c.right {
+			got = hi
+		}
+		if got < c.want-slack || got > c.want+slack {
+			t.Errorf("%s: ink extent at x=%d, want %d±%d", c.name, got, c.want, slack)
+		}
+	}
+}
+
+// colourExtentX returns the leftmost and rightmost columns holding a pixel within
+// pixelTolerance of c.
+func colourExtentX(img *image.RGBA, c color.RGBA) (lo, hi int, ok bool) {
+	b := img.Bounds()
+	lo, hi = b.Max.X, b.Min.X-1
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			p := img.RGBAAt(x, y)
+			if absU8(p.R, c.R) <= pixelTolerance && absU8(p.G, c.G) <= pixelTolerance && absU8(p.B, c.B) <= pixelTolerance {
+				lo, hi = min(lo, x), max(hi, x)
+			}
+		}
+	}
+	return lo, hi, hi >= lo
+}

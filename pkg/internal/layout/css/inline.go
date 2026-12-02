@@ -86,15 +86,15 @@ func (e *Engine) layoutInline(ctx context.Context, b *cssbox.Box, contentW, cont
 	//    the whole interior into page space later). Glyph X is absolute page-space
 	//    already (availLeft and contentX are absolute), so X is never shifted.
 	//
-	//    The float edges are CLAMPED to THIS box's own content box [contentX,
-	//    contentX+contentW]: the float context spans the whole BFC (its cbLeft/cbRight
-	//    are the BFC root's content box, which for a non-BFC box narrower than its
-	//    containing block — e.g. a width:200px <p> in a 1280px page — is WIDER than this
-	//    box). Without the clamp such a box would lay text out to the BFC width, not its
-	//    own. When no float intrudes, the clamp pins avail to exactly [contentX,
-	//    contentX+contentW] and the per-line BreakNext reproduces a single fixed-width
-	//    Break (the non-float invariant). When a float intrudes, its edge is inside the
-	//    box, so the clamp leaves the float-narrowing intact.
+	//    The band starts as THIS box's own content box [contentX, contentX+contentW]
+	//    and only intruding floats narrow it (leftEdgeFrom/rightEdgeFrom). The float
+	//    context's own cbLeft/cbRight — the BFC root's content box — play no part:
+	//    a box narrower than the BFC (a width:200px <p> in a 1280px page) must lay
+	//    text out to its own width, and a box wider than it (negative margins, an
+	//    over-wide width) must not be clipped back to the BFC's, since CSS narrows
+	//    line boxes only for floats (CSS 2.1 §9.5). When no float intrudes, avail is
+	//    exactly [contentX, contentX+contentW] and the per-line BreakNext reproduces a
+	//    single fixed-width Break (the non-float invariant).
 	penY := contentTopY
 	rest := glyphs
 	lineHGuess := e.lineHeightGuess(b)             // representative band height for the float-band queries
@@ -130,14 +130,8 @@ func (e *Engine) layoutInline(ctx context.Context, b *cssbox.Box, contentW, cont
 			break
 		}
 		bandY := bandOriginY + (penY - contentTopY) // this line's Y in the BFC-root frame
-		availLeft := fc.leftEdge(bandY, lineHGuess)
-		if availLeft < cbLeft {
-			availLeft = cbLeft
-		}
-		availRight := fc.rightEdge(bandY, lineHGuess)
-		if availRight > cbRight {
-			availRight = cbRight
-		}
+		availLeft := fc.leftEdgeFrom(cbLeft, bandY, lineHGuess)
+		availRight := fc.rightEdgeFrom(cbRight, bandY, lineHGuess)
 		avail := availRight - availLeft
 		if avail < 1 {
 			// Fully blocked band (opposite-side floats meet). Drop below the shallowest

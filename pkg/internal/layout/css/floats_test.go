@@ -217,3 +217,44 @@ func TestMaxBottom(t *testing.T) {
 		t.Errorf("maxBottom = %v, want 70", got)
 	}
 }
+
+// TestEdgesFromOwnBox: the *From variants start from the querying box's own edge,
+// which may lie outside the context's (a box with negative margins), and only
+// floats narrow it.
+func TestEdgesFromOwnBox(t *testing.T) {
+	c := newCtx(100, 500)
+	if l := c.leftEdgeFrom(60, 0, 20); !approx(l, 60) {
+		t.Errorf("leftEdgeFrom(60) no floats = %v, want 60 (not the context's 100)", l)
+	}
+	if r := c.rightEdgeFrom(540, 0, 20); !approx(r, 540) {
+		t.Errorf("rightEdgeFrom(540) no floats = %v, want 540 (not the context's 500)", r)
+	}
+	c.floats = []floatBox{
+		{side: cssbox.FloatLeft, x: 100, y: 0, w: 50, h: 30},
+		{side: cssbox.FloatRight, x: 450, y: 0, w: 50, h: 30},
+	}
+	if l, r := c.leftEdgeFrom(60, 0, 20), c.rightEdgeFrom(540, 0, 20); !approx(l, 150) || !approx(r, 450) {
+		t.Errorf("edges beside floats = %v..%v, want 150..450", l, r)
+	}
+}
+
+// TestNegativeMarginLinesLeaveBFCContentBox pins that a block pulled outside its
+// BFC root's content box by negative margins lays its lines out across its own
+// content box. Only floats narrow line boxes (CSS 2.1 §9.5); the BFC root's
+// padding edge does not, so text starts at the div's border edge on the left and,
+// right-aligned, ends at it on the right.
+func TestNegativeMarginLinesLeaveBFCContentBox(t *testing.T) {
+	// overflow:hidden makes the div a BFC root (display:flow-root is not one here).
+	div := layoutOne(t, reset+`<div style="overflow:hidden;padding-left:40px;padding-right:40px">`+
+		`<p style="margin-left:-40px">left</p>`+
+		`<p style="margin-right:-40px;text-align:right">right</p></div>`, 400)
+	left := div.Children[0].Lines[0].Glyphs[0]
+	if !approx(left.X, div.X) {
+		t.Errorf("negative margin-left: first glyph X = %v, want the div's left edge %v", left.X, div.X)
+	}
+	gs := div.Children[1].Lines[0].Glyphs
+	last := gs[len(gs)-1]
+	if end := last.X + last.AdvancePt; end < div.X+div.W-0.5 || end > div.X+div.W+0.5 {
+		t.Errorf("negative margin-right, right-aligned: line ends at %v, want the div's right edge %v", end, div.X+div.W)
+	}
+}

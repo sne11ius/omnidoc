@@ -149,7 +149,9 @@ bullet's design rationale is in its PR:
   the stdlib for PNG/JPEG/GIF, `pkg/heif` for HEIC, and `pkg/internal/webp` for WebP, then goes through CSS
   replaced-sizing and paints via `DrawImage`, honoring `object-fit`/`object-position`.
 - **Floats + clear** (`pkg/internal/layout/css/floats.go`): a per-BFC float context, narrowing and wrapping,
-  `clear`, and a paint layer of its own.
+  `clear`, and a paint layer of its own. Only floats narrow a line box: a block that negative margins
+  pull past its BFC root's content box (into a padding or a page margin) lays its lines across its
+  own content box, as browsers do.
 - **Positioning** (`pkg/internal/layout/css/positioning.go`): relative, as a paint-time offset;
   absolute/fixed, out-of-flow and resolved in two passes against the containing block; and stacking
   contexts. **Degrades honestly:** `position: relative` on a NON-REPLACED INLINE box moves nothing —
@@ -834,6 +836,10 @@ bullet's design rationale is in its PR:
   `LoadLocal`, which DOCX cannot use, is logged at open. Without options nothing changes:
   bundled-only, no provider consulted. Not yet: installed OS fonts by default, theme fonts, the
   `w:eastAsia`/`w:cs` slots, embedded `word/fonts/*` (BACKLOG M5, M10, M11).
+- **Negative indents reach into the page margin**, as in Word and LibreOffice: a negative `w:left` or
+  `w:right`, and a `w:hanging` wider than `w:left`, in the body and in headers/footers (a letterhead
+  logo right-aligned past the right margin). They lower to negative CSS margins and text-indent.
+  `negative-indent` core fixture + golden, with each paragraph's ink extent asserted by colour.
 
 **HTML/DOCX → PDF writer** (`pkg/internal/pdfwrite`, `WritePDF`):
 
