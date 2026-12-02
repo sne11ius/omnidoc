@@ -147,6 +147,14 @@ func (e *Engine) layoutInline(ctx context.Context, b *cssbox.Box, contentW, cont
 			firstLine = false
 		}
 
+		// Word-processor tab stops are measured from the content-box left, so they
+		// are placed for this line's start before it is broken. Only LTR: an RTL
+		// paragraph's stops run from the right edge, which is not modelled.
+		tabs := b.Style.TabStops != nil && b.Style.TabStops.Interval > 0 && dir != "rtl"
+		if tabs {
+			resolveTabs(rest, b.Style.TabStops, availLeft+lineIndent-contentX, avail-lineIndent)
+		}
+
 		var lineGlyphs []inline.Glyph
 		lineGlyphs, rest = inline.BreakNextWrap(rest, avail-lineIndent, wrap)
 		lineNo++
@@ -198,6 +206,14 @@ func (e *Engine) layoutInline(ctx context.Context, b *cssbox.Box, contentW, cont
 		// run of spaces that ENDS the text, which it finds by scanning from the end of
 		// the slice — in a reordered RTL line that space sits at the visual start.
 		spaceCount := inline.CountSpaces(lineGlyphs)
+		// With tab stops, only the text after the line's last tab is justified: the
+		// stops position everything before it.
+		justifyFrom := -1
+		if tabs {
+			if justifyFrom = lastTab(lineGlyphs); justifyFrom >= 0 {
+				spaceCount = inline.CountSpaces(lineGlyphs[justifyFrom+1:])
+			}
+		}
 		isLast := len(rest) == 0
 		// availLeft is the absolute page-space left for this line; avail is its width.
 		// The first-line indent insets the START edge and narrows the placement width.
@@ -215,6 +231,10 @@ func (e *Engine) layoutInline(ctx context.Context, b *cssbox.Box, contentW, cont
 		for gi := range line.Glyphs {
 			g := &line.Glyphs[gi]
 			switch {
+			case g.Tab && g.Leader != 0 && x-p.StartX+g.Advance <= avail-lineIndent+tabEpsilon:
+				// A leader fills a gap that ends on the line; a tab whose stop lies past
+				// the line's end (it ends the line instead) paints none.
+				emitted = appendLeader(emitted, *g, x)
 			case g.Atomic != nil:
 				// Place the atom: its border-box left = x + the atom's left margin (the
 				// margin is part of the advance); its top = baselineY - BaselinePt, i.e.
@@ -246,7 +266,7 @@ func (e *Engine) layoutInline(ctx context.Context, b *cssbox.Box, contentW, cont
 				})
 			}
 			x += g.Advance
-			if g.Space {
+			if g.Space && gi > justifyFrom {
 				x += p.ExtraPerSpace
 			}
 		}

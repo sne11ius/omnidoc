@@ -137,6 +137,12 @@ type ComputedStyle struct {
 
 	TextIndent Length // first-line indent (signed; negative = hanging). Zero length = none. Inherited.
 
+	// TabStops, when non-nil on a block establishing an inline formatting context,
+	// places that context's preserved tabs on word-processor tab stops instead of
+	// CSS tab-size columns. No CSS syntax sets it; the DOCX lowering does. Not
+	// inherited.
+	TabStops *TabStops
+
 	// TextDecorationLine is the supported subset of CSS text-decoration: "none"
 	// (initial), "underline", or "line-through". Modeled as inherited (like Color) so it
 	// propagates to inline descendants of a decorating box — the pragmatic approximation
@@ -1902,4 +1908,25 @@ func parseFlexBasis(s string) (Length, bool) {
 		return Length{}, false
 	}
 	return l, true
+}
+
+// TabStops are a paragraph's word-processor tab stops. A tab advances to the
+// first stop right of the pen: the nearest custom stop (Stops), else the next
+// multiple of Interval counted from Origin. All positions are points from the
+// content-box left edge; Origin is typically negative, the page margin left of
+// an indented paragraph.
+type TabStops struct {
+	Stops    []TabStop // sorted by Pos
+	Interval float64   // default stop spacing; > 0
+	Origin   float64
+}
+
+// TabStop is one custom tab stop. Align is "left", "center", "right" or
+// "decimal"; the text after the tab (up to the next tab or line end) starts at,
+// centers on, ends at, or puts its decimal separator at Pos. Leader is the rune
+// repeated across the gap the tab leaves, or 0 for none.
+type TabStop struct {
+	Pos    float64
+	Align  string
+	Leader rune
 }
