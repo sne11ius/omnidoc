@@ -1,8 +1,6 @@
 package cssbox
 
 import (
-	"image/color"
-
 	"github.com/nathanstitt/omnidoc/pkg/docx"
 	gcss "github.com/nathanstitt/omnidoc/pkg/internal/css"
 	lcssbox "github.com/nathanstitt/omnidoc/pkg/internal/layout/cssbox"
@@ -17,7 +15,7 @@ import (
 func lowerTable(tb *docx.Table, r *style.Resolver, num *docx.Numbering, rels map[string]docx.Relationship) *lcssbox.Box {
 	table := &lcssbox.Box{
 		Kind: lcssbox.BoxBlock, Display: lcssbox.DisplayTable, Formatting: lcssbox.TableFC,
-		Style: tableStyle(tb.Props, tb.Grid),
+		Style: tableStyle(tb.Props, tb.Grid, r.Logf),
 	}
 	rowSpans := computeRowSpans(tb)
 	for ri, row := range tb.Rows {
@@ -36,7 +34,7 @@ func lowerTable(tb *docx.Table, r *style.Resolver, num *docx.Numbering, rels map
 			}
 			cellBox := &lcssbox.Box{
 				Kind: lcssbox.BoxBlock, Display: lcssbox.DisplayTableCell, Formatting: lcssbox.BlockFC,
-				Style:   cellStyle(cell.Props),
+				Style:   cellStyle(cell.Props, r.Logf),
 				ColSpan: span,
 				RowSpan: rowSpans[cellKey{ri, ci}],
 			}
@@ -91,7 +89,7 @@ func computeRowSpans(tb *docx.Table) map[cellKey]int {
 // tableStyle maps table-level props onto a block ComputedStyle: width (dxa ->
 // pt), border-collapse (DOCX tables collapse borders like Word's default grid),
 // the four table borders, and background shading.
-func tableStyle(p docx.TableProps, grid []docx.Twips) gcss.ComputedStyle {
+func tableStyle(p docx.TableProps, grid []docx.Twips, logf func(string, ...any)) gcss.ComputedStyle {
 	cs := gcss.InitialStyle()
 	cs.Display = "table"
 	cs.BorderCollapse = "collapse"
@@ -101,48 +99,27 @@ func tableStyle(p docx.TableProps, grid []docx.Twips) gcss.ComputedStyle {
 	case p.WidthPct > 0:
 		cs.Width = gcss.Length{Value: float64(p.WidthPct) / 50, Unit: gcss.UnitPercent}
 	}
-	applyBorders(&cs, p.Borders)
-	if p.Shading.HasFill {
-		cs.BackgroundColor = p.Shading.Fill
+	applyBorders(&cs, p.Borders, logf)
+	if c, ok, _ := p.Shading.Effective(); ok {
+		cs.BackgroundColor = c
 	}
 	return cs
 }
 
 // cellStyle maps cell props onto a block ComputedStyle: width, vertical-align,
 // borders, and shading.
-func cellStyle(p docx.CellProps) gcss.ComputedStyle {
+func cellStyle(p docx.CellProps, logf func(string, ...any)) gcss.ComputedStyle {
 	cs := gcss.InitialStyle()
 	cs.Display = "table-cell"
 	if p.WidthDxa > 0 {
 		cs.Width = pt(p.WidthDxa.Points())
 	}
 	cs.VerticalAlign = vAlignString(p.VAlign)
-	applyBorders(&cs, p.Borders)
-	if p.Shading.HasFill {
-		cs.BackgroundColor = p.Shading.Fill
+	applyBorders(&cs, p.Borders, logf)
+	if c, ok, _ := p.Shading.Effective(); ok {
+		cs.BackgroundColor = c
 	}
 	return cs
-}
-
-// applyBorders maps a BoxBorders onto the per-edge ComputedStyle border fields.
-// A no-border edge is left at the initial "none"; an edge with a size becomes a
-// solid border whose width is sz/8 pt (OOXML w:sz is eighths of a point).
-func applyBorders(cs *gcss.ComputedStyle, b docx.BoxBorders) {
-	applyEdge(&cs.BorderTopWidth, &cs.BorderTopStyle, &cs.BorderTopColor, b.Top)
-	applyEdge(&cs.BorderBottomWidth, &cs.BorderBottomStyle, &cs.BorderBottomColor, b.Bottom)
-	applyEdge(&cs.BorderLeftWidth, &cs.BorderLeftStyle, &cs.BorderLeftColor, b.Left)
-	applyEdge(&cs.BorderRightWidth, &cs.BorderRightStyle, &cs.BorderRightColor, b.Right)
-}
-
-func applyEdge(width *gcss.Length, style *string, col *color.RGBA, e docx.Border) {
-	if e.None || e.SizeEighthPt == 0 {
-		return
-	}
-	*width = pt(float64(e.SizeEighthPt) / 8)
-	*style = "solid"
-	if e.HasColor {
-		*col = e.Color
-	}
 }
 
 // vAlignString maps a CellVAlign onto the CSS vertical-align keyword.
