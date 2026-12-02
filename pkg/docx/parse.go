@@ -787,6 +787,9 @@ func parsePPr(dec *xml.Decoder) (ParagraphProps, *SectionProps, error) {
 						props.Borders = &b
 					}
 					continue
+				case "shd":
+					s := parseShd(t)
+					props.Shading = &s
 				case "tabs":
 					applyTabs(&props, dec)
 					continue
@@ -1818,17 +1821,21 @@ func parseVAlign(val string) CellVAlign {
 	}
 }
 
-// parseShd reads a w:shd fill into a Shading. fill="auto" or absent yields no
-// fill (HasFill false).
+// parseShd reads a w:shd into a Shading: the pattern (w:val, "clear" stored
+// as ""), its colour, and the fill. "auto" or an absent colour leaves the
+// matching Has* false.
 func parseShd(e xml.StartElement) Shading {
-	fill, _ := wAttr(e, "fill")
-	if c, ok := parseColor(fill); ok {
-		return Shading{Fill: c, HasFill: true}
+	var s Shading
+	if v := wVal(e); v != "clear" {
+		s.Pattern = v
 	}
-	return Shading{}
+	s.Color, s.HasColor = parseColor(wColor(e))
+	fill, _ := wAttr(e, "fill")
+	s.Fill, s.HasFill = parseColor(fill)
+	return s
 }
 
-// parseBorders reads a w:tblBorders / w:tcBorders element's four edges. name is
+// parseBorders reads a w:pBdr / w:tblBorders / w:tcBorders element's edges. name is
 // the wrapping element's local name (so the loop knows its end tag).
 func parseBorders(dec *xml.Decoder, name string) (BoxBorders, error) {
 	var b BoxBorders
@@ -1850,6 +1857,10 @@ func parseBorders(dec *xml.Decoder, name string) (BoxBorders, error) {
 					b.Left = border
 				case "right", "end":
 					b.Right = border
+				case "between":
+					b.Between = border
+				case "bar":
+					b.Bar = border
 				}
 			}
 			if err := dec.Skip(); err != nil {
@@ -1863,10 +1874,9 @@ func parseBorders(dec *xml.Decoder, name string) (BoxBorders, error) {
 	}
 }
 
-// parseBorder reads one border edge element (w:sz eighths-of-a-point, w:color,
-// w:val style). val="nil"/"none" marks the edge as no-border; any other style
-// name is kept verbatim in Style (rendering draws it solid; conversion
-// round-trips the name).
+// parseBorder reads one border edge element (w:sz eighths-of-a-point, w:space
+// points, w:color, w:val style). val="nil"/"none" marks the edge as
+// no-border; any other style name is kept verbatim in Style.
 func parseBorder(e xml.StartElement) Border {
 	var bd Border
 	switch v := wVal(e); v {
@@ -1877,6 +1887,9 @@ func parseBorder(e xml.StartElement) Border {
 	}
 	if v, ok := wAttrInt(e, "sz"); ok {
 		bd.SizeEighthPt = v
+	}
+	if v, ok := wAttrInt(e, "space"); ok {
+		bd.SpacePt = v
 	}
 	if c, ok := parseColor(wColor(e)); ok {
 		bd.Color = c

@@ -255,9 +255,7 @@ func writeRPrDepth(sb *strings.Builder, p RunProps, withChange bool) {
 			b.WriteString("/>")
 		}
 	}
-	if p.Shd.HasFill {
-		b.WriteString(`<w:shd w:val="clear" w:fill="` + rgbHex(p.Shd.Fill) + `"/>`)
-	}
+	writeShd(&b, p.Shd)
 	switch p.VertAlign {
 	case VertAlignSuperscript:
 		b.WriteString(`<w:vertAlign w:val="superscript"/>`)
@@ -321,6 +319,9 @@ func (dw *docWriter) writePPrDepth(sb *strings.Builder, p ParagraphProps, withCh
 	}
 	if p.Borders != nil {
 		writeBorders(&b, "pBdr", *p.Borders)
+	}
+	if p.Shading != nil {
+		writeShdAlways(&b, *p.Shading)
 	}
 	if len(p.TabStops) > 0 {
 		b.WriteString("<w:tabs>")
@@ -714,6 +715,8 @@ func writeBorders(sb *strings.Builder, wrapper string, b BoxBorders) {
 	writeBorderEdge(&inner, "left", b.Left)
 	writeBorderEdge(&inner, "bottom", b.Bottom)
 	writeBorderEdge(&inner, "right", b.Right)
+	writeBorderEdge(&inner, "between", b.Between)
+	writeBorderEdge(&inner, "bar", b.Bar)
 	if inner.Len() == 0 {
 		return
 	}
@@ -726,7 +729,7 @@ func writeBorders(sb *strings.Builder, wrapper string, b BoxBorders) {
 // emits nothing. A None edge emits val="nil"; a set edge emits its style name
 // (defaulting to single), size, and color.
 func writeBorderEdge(sb *strings.Builder, side string, bd Border) {
-	if !bd.None && bd.Style == "" && bd.SizeEighthPt == 0 && !bd.HasColor {
+	if bd == (Border{}) {
 		return
 	}
 	if bd.None {
@@ -741,16 +744,37 @@ func writeBorderEdge(sb *strings.Builder, side string, bd Border) {
 	if bd.SizeEighthPt != 0 {
 		fmt.Fprintf(sb, ` w:sz="%d"`, bd.SizeEighthPt)
 	}
+	if bd.SpacePt != 0 {
+		fmt.Fprintf(sb, ` w:space="%d"`, bd.SpacePt)
+	}
 	if bd.HasColor {
 		sb.WriteString(` w:color="` + rgbHex(bd.Color) + `"`)
 	}
 	sb.WriteString("/>")
 }
 
-// writeShd emits a shading fill when set.
+// writeShd emits a shading when set; the zero value (unset) emits nothing.
 func writeShd(sb *strings.Builder, s Shading) {
-	if !s.HasFill {
+	if s == (Shading{}) {
 		return
 	}
-	sb.WriteString(`<w:shd w:val="clear" w:fill="` + rgbHex(s.Fill) + `"/>`)
+	writeShdAlways(sb, s)
+}
+
+// writeShdAlways emits a w:shd even for the zero value, which a paragraph
+// needs: there an explicit clear/auto shading overrides its style's fill.
+func writeShdAlways(sb *strings.Builder, s Shading) {
+	val := s.Pattern
+	if val == "" {
+		val = "clear"
+	}
+	sb.WriteString(`<w:shd w:val="` + escXMLAttr.Replace(val) + `"`)
+	if s.HasColor {
+		sb.WriteString(` w:color="` + rgbHex(s.Color) + `"`)
+	}
+	fill := "auto"
+	if s.HasFill {
+		fill = rgbHex(s.Fill)
+	}
+	sb.WriteString(` w:fill="` + fill + `"/>`)
 }
