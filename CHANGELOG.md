@@ -22,6 +22,9 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - `FormatFromMIME("application/vnd.ms-excel")` returns `FormatXLS` (it was `FormatUnknown`).
+- Lines now also break after a hyphen or dash inside a word (UAX #14 HY/BA), in HTML and DOCX
+  alike, where they broke only at spaces; long hyphenated words, host names and CSS identifiers
+  wrap as in Word and browsers. Text with hyphens can therefore lay out differently.
 
 ## [1.1.2] — 2026-10-29
 
