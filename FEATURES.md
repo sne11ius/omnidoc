@@ -817,7 +817,9 @@ bullet's design rationale is in its PR:
   formatting. Each cell edge resolves to the cell's own border, else its formats' inside border,
   else the table's outer or inside border, so a cell can remove a table border; the table box
   itself draws none. Cell margins (`w:tcMar` over `w:tblCellMar`, else Word's built-in 108 twips
-  left and right) become padding inside the cell's width, as `w:tcW` includes them. Table
+  left and right) become padding inside the cell's width, as `w:tcW` includes them; as in Word the
+  margin is measured from the gridline and the border drawn over it, so borders add nothing to row
+  height or text inset. Table
   alignment (`w:jc`) is honoured. A table style that does not exist is logged and ignored. Not
   modeled, so dropped silently at parse (no logger on that path): a conditional format's own
   `w:tblPr`/`w:trPr`, a table style's `w:trPr`, `w:tblInd`, and percentage cell margins. Inside
