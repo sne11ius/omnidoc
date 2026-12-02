@@ -58,6 +58,13 @@ func TestDOCXLineSpacingMatchesWord(t *testing.T) {
 		{"auto 264", spacingDocx("Arial", 20, `w:line="264" w:lineRule="auto"`), 9.38, 12.65, nil},
 		{"auto 360", spacingDocx("Arial", 20, `w:line="360" w:lineRule="auto"`), 9.38, 17.25, nil},
 		{"exact 240", spacingDocx("Arial", 20, `w:line="240" w:lineRule="exact"`), 9.881, 12, nil},
+		// Exact lines put the baseline at height - descent, tight or loose, for any
+		// font and size (LibreOffice would put it at 4/5 of the height instead).
+		{"exact 120", spacingDocx("Arial", 20, `w:line="120" w:lineRule="exact"`), 3.881, 6, nil},
+		{"exact 600", spacingDocx("Arial", 20, `w:line="600" w:lineRule="exact"`), 27.881, 30, nil},
+		{"exact 360, 20pt", spacingDocx("Arial", 40, `w:line="360" w:lineRule="exact"`), 13.762, 18, nil},
+		{"exact 240, Times", spacingDocx("Times New Roman", 20, `w:line="240" w:lineRule="exact"`), 9.837, 12, nil},
+		{"exact 240, Courier", spacingDocx("Courier New", 20, `w:line="240" w:lineRule="exact"`), 8.997, 12, nil},
 		{"atLeast 240", spacingDocx("Arial", 20, `w:line="240" w:lineRule="atLeast"`), 9.881, 12, nil},
 		{"atLeast 100", spacingDocx("Arial", 20, `w:line="100" w:lineRule="atLeast"`), 9.38, 11.5, nil},
 		{"20pt", spacingDocx("Arial", 40, `w:line="240" w:lineRule="auto"`), 18.76, 23, nil},
