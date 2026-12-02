@@ -115,6 +115,13 @@ var Core = []CoreFixture{
 		Build: tabStopsDocx,
 	},
 	{
+		Name: "negative-indent",
+		Desc: "paragraphs pulled into the page margins by negative w:ind left/right and by a " +
+			"hanging indent wider than the left indent, in the body and in a right-aligned header",
+		Pages: 1,
+		Build: negativeIndentDocx,
+	},
+	{
 		Name:  "footnote",
 		Desc:  "a footnote reference (superscript marker) with a parsed note",
 		Pages: 1,
@@ -731,5 +738,53 @@ func linksDocx() []byte {
 		docClose
 	return New().SetDocument(doc).SetStyles(outlineStyles).
 		AddRel("rId20", relHyperlink, "https://www.bfdi.bund.de/DE/Home/home_node.html", "External").
+		Bytes()
+}
+
+// Negative-indent fixture colours, one per paragraph, so a test can find each
+// paragraph's ink and check how far into the margin it reaches. The page is
+// Letter with 1in margins; each paragraph sits half an inch or more past one.
+var (
+	NegIndentLeft    = color.RGBA{R: 0xCC, G: 0x22, B: 0x22, A: 0xFF} // w:left=-720: starts 0.5in from the page edge
+	NegIndentHanging = color.RGBA{R: 0x22, G: 0x99, B: 0x33, A: 0xFF} // w:left=0 w:hanging=1080: first line 0.25in from the edge
+	NegIndentRight   = color.RGBA{R: 0x88, G: 0x22, B: 0xAA, A: 0xFF} // jc=right w:right=-1080: ends 0.25in from the edge
+	NegIndentHeader  = color.RGBA{R: 0x22, G: 0x55, B: 0xCC, A: 0xFF} // header jc=right w:right=-720: ends 0.5in from the edge
+)
+
+// indPara is a paragraph of bold 20pt text in colour c with the given w:ind
+// attributes and justification.
+func indPara(c color.RGBA, ind, jc, text string) string {
+	hex := strings.ToUpper(strconv.FormatUint(uint64(c.R)<<16|uint64(c.G)<<8|uint64(c.B), 16))
+	for len(hex) < 6 {
+		hex = "0" + hex
+	}
+	ppr := `<w:pPr><w:spacing w:after="200"/>`
+	if jc != "" {
+		ppr += `<w:jc w:val="` + jc + `"/>`
+	}
+	ppr += `<w:ind ` + ind + `/></w:pPr>`
+	return `<w:p>` + ppr + `<w:r><w:rPr><w:b/><w:color w:val="` + hex + `"/><w:sz w:val="40"/></w:rPr>` +
+		`<w:t xml:space="preserve">` + text + `</w:t></w:r></w:p>`
+}
+
+// negativeIndentDocx exercises negative indents, which Word and LibreOffice let
+// extend a paragraph into the page margin: a negative w:left, a w:hanging larger
+// than w:left, and a negative w:right under right alignment, plus the letterhead
+// case of a right-aligned header pulled into the right margin.
+func negativeIndentDocx() []byte {
+	const words = "Hanging words wrap back to the left indent while the first line starts in the margin."
+	doc := docOpenR +
+		indPara(NegIndentLeft, `w:left="-720"`, "", "Half an inch into the left margin") +
+		indPara(NegIndentHanging, `w:left="0" w:hanging="1080"`, "", words) +
+		indPara(NegIndentRight, `w:right="-1080"`, "right", "Right edge in the margin") +
+		`<w:sectPr><w:headerReference w:type="default" r:id="rId10"/>` +
+		`<w:pgSz w:w="12240" w:h="15840"/>` +
+		`<w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440" w:header="720" w:footer="720"/>` +
+		`</w:sectPr></w:body></w:document>`
+	hdr := `<?xml version="1.0"?><w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">` +
+		indPara(NegIndentHeader, `w:right="-720"`, "right", "HEADER") + `</w:hdr>`
+	return New().SetDocument(doc).
+		AddPart("header1.xml", ctHeader, hdr).
+		AddRel("rId10", relHeader, "header1.xml", "").
 		Bytes()
 }

@@ -34,7 +34,12 @@ func (f floatBox) overlaps(y, h float64) bool {
 // leftEdge returns the left content boundary in band [y, y+h): cbLeft pushed right
 // by the right margin edge of every left float overlapping the band.
 func (c *floatContext) leftEdge(y, h float64) float64 {
-	edge := c.cbLeft
+	return c.leftEdgeFrom(c.cbLeft, y, h)
+}
+
+// leftEdgeFrom is leftEdge for a box whose own left content edge is edge rather
+// than the BFC's: only floats push it right, never the BFC root's content edge.
+func (c *floatContext) leftEdgeFrom(edge, y, h float64) float64 {
 	for i := range c.floats {
 		f := c.floats[i]
 		if f.side == cssbox.FloatLeft && f.overlaps(y, h) {
@@ -49,7 +54,11 @@ func (c *floatContext) leftEdge(y, h float64) float64 {
 // rightEdge returns the right content boundary in band [y, y+h): cbRight pulled
 // left by the left margin edge of every right float overlapping the band.
 func (c *floatContext) rightEdge(y, h float64) float64 {
-	edge := c.cbRight
+	return c.rightEdgeFrom(c.cbRight, y, h)
+}
+
+// rightEdgeFrom is rightEdge for a box whose own right content edge is edge.
+func (c *floatContext) rightEdgeFrom(edge, y, h float64) float64 {
 	for i := range c.floats {
 		f := c.floats[i]
 		if f.side == cssbox.FloatRight && f.overlaps(y, h) {
