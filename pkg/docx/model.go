@@ -240,17 +240,47 @@ const (
 	VMergeContinue
 )
 
-// TableProps holds table-level properties (w:tblPr). Fields are populated in the
-// tables phase.
+// TableProps holds table-level properties (w:tblPr), on a table or in a table
+// style. Borders, CellMargins and Shading cascade per edge/field from the
+// table's style chain; a zero value is unset.
 type TableProps struct {
-	Borders  BoxBorders
-	Shading  Shading
-	WidthPct int   // w:tblW type="pct" (in fiftieths of a percent per OOXML); 0 = unset
-	WidthDxa Twips // w:tblW type="dxa"; 0 = unset
-	Justify  Justify
+	// StyleID is the table style (w:tblStyle), or "" for the document's
+	// default table style.
+	StyleID string
+	// Look selects which of the style's conditional formats apply (w:tblLook).
+	// Nil means the element is absent, which Word treats as firstRow,
+	// firstColumn and row banding on.
+	Look *TableLook
+	// RowBandSize/ColBandSize are how many rows/columns one band spans
+	// (w:tblStyleRowBandSize/w:tblStyleColBandSize); 0 = unset (1).
+	RowBandSize, ColBandSize int
+	Borders                  BoxBorders
+	Shading                  Shading
+	// CellMargins is the default padding of every cell (w:tblCellMar).
+	CellMargins CellMargins
+	WidthPct    int   // w:tblW type="pct" (in fiftieths of a percent per OOXML); 0 = unset
+	WidthDxa    Twips // w:tblW type="dxa"; 0 = unset
+	Justify     Justify
+	// HasJustify marks an explicit w:jc="left"; any other value is explicit
+	// by itself.
+	HasJustify bool
 	// LayoutFixed is w:tblLayout type="fixed": the grid column widths are
 	// authoritative (consumers skip the auto-fit algorithm). false = auto.
 	LayoutFixed bool
+}
+
+// TableLook is w:tblLook: which conditional formats of the table style apply.
+type TableLook struct {
+	FirstRow, LastRow, FirstColumn, LastColumn bool
+	// NoHBand/NoVBand turn row/column banding off.
+	NoHBand, NoVBand bool
+}
+
+// CellMargins is a cell's padding (w:tblCellMar / w:tcMar), per edge; Has*
+// false means that edge is unset.
+type CellMargins struct {
+	Top, Left, Bottom, Right             Twips
+	HasTop, HasLeft, HasBottom, HasRight bool
 }
 
 // RowProps holds row-level properties (w:trPr). Populated in the tables phase.
@@ -261,10 +291,19 @@ type RowProps struct {
 
 // CellProps holds cell-level properties (w:tcPr).
 type CellProps struct {
-	Borders  BoxBorders
-	Shading  Shading
+	Borders BoxBorders
+	Shading Shading
+	// HasShading marks an explicit w:shd that paints nothing (clear with
+	// fill="auto"), which still overrides the table style's; any other
+	// shading is explicit by itself.
+	HasShading bool
+	// Margins is the cell's own padding (w:tcMar), over the table's.
+	Margins  CellMargins
 	WidthDxa Twips // w:tcW type="dxa"; 0 = unset
 	VAlign   CellVAlign
+	// HasVAlign marks an explicit w:vAlign="top", which overrides the table
+	// style's; center and bottom are explicit by themselves.
+	HasVAlign bool
 	// TcPrChange is the tracked change of the cell's properties (w:tcPrChange):
 	// Previous holds the BEFORE state; the fields above are the after state.
 	TcPrChange *CellPropsChange
@@ -291,9 +330,12 @@ const (
 // BoxBorders holds the four edge borders of a table, cell, or paragraph. Between
 // and Bar exist only on paragraphs (w:pBdr): Between is drawn between the
 // paragraphs of a border group, Bar is a vertical rule beside the paragraph.
+// InsideH and InsideV exist only on tables and cells (w:tblBorders,
+// w:tcBorders): the rules between rows and between columns.
 type BoxBorders struct {
 	Top, Bottom, Left, Right Border
 	Between, Bar             Border
+	InsideH, InsideV         Border
 }
 
 // Border is one edge border (w:pBdr/w:tblBorders/w:tcBorders child).

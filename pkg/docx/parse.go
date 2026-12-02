@@ -1627,8 +1627,9 @@ func parseTc(dec *xml.Decoder) (TableCell, error) {
 	}
 }
 
-// parseTblPr reads w:tblPr: table width (w:tblW), alignment (w:jc), and borders
-// (w:tblBorders) / shading (w:shd).
+// parseTblPr reads w:tblPr: the table style and its look, band sizes, width
+// (w:tblW), alignment (w:jc), borders (w:tblBorders), shading (w:shd), layout,
+// and default cell margins (w:tblCellMar).
 func parseTblPr(dec *xml.Decoder) (TableProps, error) {
 	var props TableProps
 	for {
@@ -1640,10 +1641,27 @@ func parseTblPr(dec *xml.Decoder) (TableProps, error) {
 		case xml.StartElement:
 			if t.Name.Space == wNS {
 				switch t.Name.Local {
+				case "tblStyle":
+					props.StyleID = wVal(t)
+				case "tblLook":
+					look := parseTblLook(t)
+					props.Look = &look
+				case "tblStyleRowBandSize":
+					props.RowBandSize, _ = wAttrInt(t, "val")
+				case "tblStyleColBandSize":
+					props.ColBandSize, _ = wAttrInt(t, "val")
+				case "tblCellMar":
+					m, err := parseCellMargins(dec, "tblCellMar")
+					if err != nil {
+						return props, err
+					}
+					props.CellMargins = m
+					continue
 				case "tblW":
 					applyTblW(&props.WidthDxa, &props.WidthPct, t)
 				case "jc":
 					props.Justify = parseJustify(wVal(t))
+					props.HasJustify = props.Justify == JustifyLeft
 				case "tblBorders":
 					b, err := parseBorders(dec, "tblBorders")
 					if err != nil {
@@ -1726,6 +1744,14 @@ func parseTcPr(dec *xml.Decoder, cell *TableCell) error {
 					applyTblW(&cell.Props.WidthDxa, &pct, t)
 				case "vAlign":
 					cell.Props.VAlign = parseVAlign(wVal(t))
+					cell.Props.HasVAlign = cell.Props.VAlign == VAlignTop
+				case "tcMar":
+					m, merr := parseCellMargins(dec, "tcMar")
+					if merr != nil {
+						return merr
+					}
+					cell.Props.Margins = m
+					continue
 				case "tcBorders":
 					b, berr := parseBorders(dec, "tcBorders")
 					if berr != nil {
@@ -1735,6 +1761,7 @@ func parseTcPr(dec *xml.Decoder, cell *TableCell) error {
 					continue
 				case "shd":
 					cell.Props.Shading = parseShd(t)
+					cell.Props.HasShading = cell.Props.Shading == (Shading{})
 				case "cellIns":
 					m := parseRevisionMark(t)
 					cell.Ins = &m
@@ -1758,6 +1785,73 @@ func parseTcPr(dec *xml.Decoder, cell *TableCell) error {
 		case xml.EndElement:
 			if t.Name.Local == "tcPr" {
 				return nil
+			}
+		}
+	}
+}
+
+// parseTblLook reads w:tblLook. The on/off attributes (Word 2010 and later)
+// win; a w:val alone is the older hexadecimal bit mask (0x0020 firstRow,
+// 0x0040 lastRow, 0x0080 firstColumn, 0x0100 lastColumn, 0x0200 noHBand,
+// 0x0400 noVBand).
+func parseTblLook(e xml.StartElement) TableLook {
+	var mask uint64
+	if v, ok := wAttr(e, "val"); ok {
+		mask, _ = strconv.ParseUint(strings.TrimSpace(v), 16, 16)
+	}
+	flag := func(attr string, bit uint64) bool {
+		if v, ok := wAttr(e, attr); ok {
+			return parseOnOff(v)
+		}
+		return mask&bit != 0
+	}
+	return TableLook{
+		FirstRow: flag("firstRow", 0x0020), LastRow: flag("lastRow", 0x0040),
+		FirstColumn: flag("firstColumn", 0x0080), LastColumn: flag("lastColumn", 0x0100),
+		NoHBand: flag("noHBand", 0x0200), NoVBand: flag("noVBand", 0x0400),
+	}
+}
+
+// parseCellMargins reads a w:tblCellMar / w:tcMar (name) into per-edge
+// margins. Only twips are modeled: type "dxa" (the default) or "nil" (zero);
+// a percentage margin is dropped.
+func parseCellMargins(dec *xml.Decoder, name string) (CellMargins, error) {
+	var m CellMargins
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return m, fmt.Errorf("%w: %s: %v", ErrMalformedXML, name, err)
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			if t.Name.Space == wNS {
+				w, ok := wAttrInt(t, "w")
+				switch typ, _ := wAttr(t, "type"); typ {
+				case "nil":
+					w, ok = 0, true
+				case "", "dxa":
+				default:
+					ok = false
+				}
+				if ok {
+					switch t.Name.Local {
+					case "top":
+						m.Top, m.HasTop = Twips(w), true
+					case "bottom":
+						m.Bottom, m.HasBottom = Twips(w), true
+					case "left", "start":
+						m.Left, m.HasLeft = Twips(w), true
+					case "right", "end":
+						m.Right, m.HasRight = Twips(w), true
+					}
+				}
+			}
+			if err := dec.Skip(); err != nil {
+				return m, fmt.Errorf("%w: %s: %v", ErrMalformedXML, name, err)
+			}
+		case xml.EndElement:
+			if t.Name.Local == name {
+				return m, nil
 			}
 		}
 	}
@@ -1861,6 +1955,10 @@ func parseBorders(dec *xml.Decoder, name string) (BoxBorders, error) {
 					b.Between = border
 				case "bar":
 					b.Bar = border
+				case "insideH":
+					b.InsideH = border
+				case "insideV":
+					b.InsideV = border
 				}
 			}
 			if err := dec.Skip(); err != nil {
