@@ -67,6 +67,7 @@ func LoadSFNT(data []byte) (*Face, error) {
 	f.colr, f.cpal = parseColorTables(sfnt)
 	f.numGlyphs = prog.numGlyphs()
 	f.sbix, f.cbdt = parseBitmapTables(sfnt, f.numGlyphs)
+	f.setLineMetrics(sfnt)
 	return f, nil
 }
 

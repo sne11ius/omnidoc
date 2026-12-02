@@ -102,11 +102,11 @@ func TestWritePDFLinksFromDOCX(t *testing.T) {
 		t.Fatalf("OpenDOCXBytes: %v", err)
 	}
 	got := pdfLinks(t, writePDFBytes(t, doc))
-	want := `p1 [95 672 152 688] -> p2 y=710
-p1 [177 672 261 688] -> p1 y=633
-p1 [120 654 519 670] https://www.example.org/guidance/index.html
-p1 [72 636 128 651] https://www.example.org/guidance/index.html
-p2 [130 669 157 685] -> p1 y=720
+	want := `p1 [95 682 152 698] -> p2 y=697
+p1 [177 682 261 698] -> p1 y=660
+p1 [120 670 519 685] https://www.example.org/guidance/index.html
+p1 [72 657 128 673] https://www.example.org/guidance/index.html
+p2 [130 665 157 681] -> p1 y=720
 `
 	if got != want {
 		t.Errorf("annotations:\n%s\nwant:\n%s", got, want)
