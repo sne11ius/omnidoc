@@ -121,3 +121,30 @@ func TestDefaultsWhenNoStyles(t *testing.T) {
 		t.Errorf("default color = %v, want opaque black", eff.Color)
 	}
 }
+
+// TestPaginationCascade pins the pagination controls' cascade: keepNext from a
+// style, turned off directly, and widow control on unless the cascade sets it
+// off (Word's default).
+func TestPaginationCascade(t *testing.T) {
+	d := &docx.Document{Styles: &docx.Styles{
+		DocDefaultPara: docx.ParagraphProps{WidowControl: false, HasWidowControl: true},
+		ByID: map[string]*docx.Style{
+			"Heading": {ID: "Heading", Type: "paragraph", Para: docx.ParagraphProps{
+				KeepNext: true, HasKeepNext: true, KeepLines: true, HasKeepLines: true,
+				WidowControl: true, HasWidowControl: true}},
+		},
+	}}
+	r := NewResolver(d, nil)
+	if e := r.EffectiveParagraph(docx.ParagraphProps{StyleID: "Heading"}); !e.KeepNext || !e.KeepLines || !e.WidowControl {
+		t.Errorf("Heading = %+v, want keepNext, keepLines and widow control from the style", e)
+	}
+	if e := r.EffectiveParagraph(docx.ParagraphProps{StyleID: "Heading", HasKeepNext: true}); e.KeepNext {
+		t.Error("direct keepNext val=0 lost to the style")
+	}
+	if e := r.EffectiveParagraph(docx.ParagraphProps{}); e.WidowControl || e.KeepNext {
+		t.Errorf("plain paragraph = %+v, want widow control off (docDefaults) and no keepNext", e)
+	}
+	if e := NewResolver(&docx.Document{}, nil).EffectiveParagraph(docx.ParagraphProps{}); !e.WidowControl {
+		t.Error("widow control is off with nothing set, want Word's default on")
+	}
+}

@@ -257,6 +257,8 @@ type TableProps struct {
 type RowProps struct {
 	IsHeader  bool  // w:tblHeader
 	HeightDxa Twips // w:trHeight
+	// CantSplit keeps the row's content on one page (w:cantSplit).
+	CantSplit bool
 }
 
 // CellProps holds cell-level properties (w:tcPr).
@@ -427,6 +429,13 @@ type ParagraphProps struct {
 	HasIndentLeft, HasIndentRight, HasFirstLine bool
 	// PageBreakBefore forces the paragraph to start a new page (w:pageBreakBefore).
 	PageBreakBefore bool
+	// KeepNext keeps the paragraph on the page of the next one's first lines
+	// (w:keepNext); KeepLines keeps all its lines on one page (w:keepLines);
+	// WidowControl (w:widowControl) forbids a single first or last line on a
+	// page, and is on when unset anywhere in the cascade, as in Word. Has* mark
+	// each set.
+	KeepNext, KeepLines, WidowControl          bool
+	HasKeepNext, HasKeepLines, HasWidowControl bool
 	// Borders are the paragraph borders (w:pBdr top/left/bottom/right), or nil
 	// when unset. The between/bar edges are not modeled. Rendering ignores
 	// paragraph borders today; the field round-trips for conversion (the

@@ -791,6 +791,15 @@ bullet's design rationale is in its PR:
   synthesized `@page` stylesheet. The old flat model and engine are deleted.
 - **DOCX fidelity**: lists/numbering, tables, images, headers/footers, and multi-section documents.
   Lowering lets most of these reuse the CSS engine's existing vocabulary.
+- **Pagination controls, as in Word** (`keep-with-next` golden, pages checked against WordCraft):
+  `w:keepNext` (direct and from styles; a chain of them stays with the first lines of the paragraph
+  after it) lowers to `break-after: avoid`, `w:keepLines` to `break-inside: avoid`, and
+  `w:widowControl` to widows/orphans 2 — on unless the cascade turns it off, Word's default — or 1
+  when off. `w:pageBreakBefore` forces a page break. In tables, the leading `w:tblHeader` rows form a
+  header group repeated on every page the table continues on, a `w:cantSplit` row stays on one page,
+  and a row whose paragraphs keep with the next stays with the row below (and the table's last such
+  row with what follows the table). Not modeled: an explicit `w:pageBreakBefore w:val="0"` over a
+  style that sets it.
 
 **HTML/DOCX → PDF writer** (`pkg/internal/pdfwrite`, `WritePDF`):
 
@@ -1133,7 +1142,7 @@ document model consumed externally by tinycld/text):
   Letter defaults. `ErrInvalidDocument` hard-fails rather than dropping content. Adds
   `DefaultStyles()`/`AddImage` constructors, and the package doc declares the vocabulary plus an
   additive-only stability promise. The Parse∘Write ≡ id round-trip contract is pinned by a
-  15-fixture modelCore corpus, a 200-doc seeded randomized sweep, per-fixture determinism, and a
+  16-fixture modelCore corpus, a 200-doc seeded randomized sweep, per-fixture determinism, and a
   byte-level second-write fixed point over the gen corpus. The `model-specimen` core fixture
   renders the construct→Write→reopen path into a golden.
 

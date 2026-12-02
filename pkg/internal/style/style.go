@@ -140,6 +140,10 @@ type EffectiveParagraph struct {
 	IndentRightPt   float64
 	FirstLinePt     float64
 	PageBreakBefore bool
+	// KeepNext/KeepLines/WidowControl are the pagination controls (w:keepNext,
+	// w:keepLines, w:widowControl); WidowControl is on unless the cascade turns
+	// it off, as in Word.
+	KeepNext, KeepLines, WidowControl bool
 }
 
 // EffectiveRun resolves a run's character formatting: docDefaults → paragraph
@@ -216,6 +220,9 @@ func (r *Resolver) EffectiveParagraph(p docx.ParagraphProps) EffectiveParagraph 
 	eff := EffectiveParagraph{
 		Justify:         merged.Justify,
 		PageBreakBefore: merged.PageBreakBefore,
+		KeepNext:        merged.KeepNext,
+		KeepLines:       merged.KeepLines,
+		WidowControl:    merged.WidowControl || !merged.HasWidowControl,
 	}
 	if merged.HasSpacingBefore {
 		eff.SpaceBeforePt = docx.Twips(merged.SpacingBefore).Points()
@@ -330,6 +337,15 @@ func mergePara(base, over docx.ParagraphProps) docx.ParagraphProps {
 	}
 	if over.PageBreakBefore {
 		out.PageBreakBefore = true
+	}
+	if over.HasKeepNext {
+		out.KeepNext, out.HasKeepNext = over.KeepNext, true
+	}
+	if over.HasKeepLines {
+		out.KeepLines, out.HasKeepLines = over.KeepLines, true
+	}
+	if over.HasWidowControl {
+		out.WidowControl, out.HasWidowControl = over.WidowControl, true
 	}
 	if over.Borders != nil {
 		out.Borders = over.Borders

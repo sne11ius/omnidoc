@@ -263,3 +263,44 @@ func TestComputeRowSpansGridSpanOffset(t *testing.T) {
 		t.Fatalf("row 1 cells = %d, want 2 (continue dropped)", len(row1.Children))
 	}
 }
+
+// TestLowerPaginationControls pins how Word's pagination controls lower onto CSS
+// fragmentation: keepNext as break-after: avoid, keepLines as break-inside:
+// avoid, widow control as widows/orphans 2 (1 when off); the leading w:tblHeader
+// rows as a header group the paginator repeats; w:cantSplit as break-inside:
+// avoid and a keepNext row as break-after: avoid on the row's cells.
+func TestLowerPaginationControls(t *testing.T) {
+	keep := &docx.Paragraph{Props: docx.ParagraphProps{KeepNext: true, HasKeepNext: true, KeepLines: true, HasKeepLines: true}}
+	loose := &docx.Paragraph{Props: docx.ParagraphProps{HasWidowControl: true}}
+	cell := func(p *docx.Paragraph) docx.TableCell {
+		return docx.TableCell{GridSpan: 1, Blocks: []docx.Block{{Paragraph: p}}}
+	}
+	tb := &docx.Table{Grid: []docx.Twips{2000}, Rows: []docx.TableRow{
+		{Props: docx.RowProps{IsHeader: true}, Cells: []docx.TableCell{cell(paraWith("head"))}},
+		{Props: docx.RowProps{CantSplit: true}, Cells: []docx.TableCell{cell(keep)}},
+		{Props: docx.RowProps{IsHeader: true}, Cells: []docx.TableCell{cell(paraWith("late header"))}},
+	}}
+	d := tableDoc(tb)
+	d.Body = append([]docx.Block{{Paragraph: keep}, {Paragraph: loose}}, d.Body...)
+	body := lowerDoc(t, d).Children[0]
+
+	k, l := body.Children[0].Style, body.Children[1].Style
+	if k.BreakAfter != "avoid" || k.BreakInside != "avoid" || k.Widows != 2 || k.Orphans != 2 {
+		t.Errorf("keepNext+keepLines paragraph = after %q inside %q widows %d orphans %d, want avoid/avoid/2/2",
+			k.BreakAfter, k.BreakInside, k.Widows, k.Orphans)
+	}
+	if l.BreakAfter == "avoid" || l.Widows != 1 || l.Orphans != 1 {
+		t.Errorf("widow control off = after %q widows %d orphans %d, want no avoid, 1/1", l.BreakAfter, l.Widows, l.Orphans)
+	}
+	tbl := body.Children[2]
+	if len(tbl.Children) != 3 || tbl.Children[0].Display != lcssbox.DisplayTableHeaderGroup || len(tbl.Children[0].Children) != 1 {
+		t.Fatalf("table children = %d, first %v: want a one-row header group then two rows", len(tbl.Children), tbl.Children[0].Display)
+	}
+	c := tbl.Children[1].Children[0].Style
+	if c.BreakInside != "avoid" || c.BreakAfter != "avoid" {
+		t.Errorf("cantSplit keepNext row cell = inside %q after %q, want avoid/avoid", c.BreakInside, c.BreakAfter)
+	}
+	if tbl.Children[2].Display != lcssbox.DisplayTableRow {
+		t.Errorf("a header row after a body row = %v, want an ordinary row", tbl.Children[2].Display)
+	}
+}

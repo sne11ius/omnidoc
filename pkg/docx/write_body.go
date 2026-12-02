@@ -306,12 +306,23 @@ func (dw *docWriter) writePPrDepth(sb *strings.Builder, p ParagraphProps, withCh
 	if p.StyleID != "" {
 		b.WriteString(`<w:pStyle w:val="` + escXMLAttr.Replace(p.StyleID) + `"/>`)
 	}
+	onOff := func(name string, v, has bool) {
+		switch {
+		case has && !v:
+			b.WriteString(`<w:` + name + ` w:val="0"/>`)
+		case v:
+			b.WriteString(`<w:` + name + `/>`)
+		}
+	}
+	onOff("keepNext", p.KeepNext, p.HasKeepNext)
+	onOff("keepLines", p.KeepLines, p.HasKeepLines)
 	if p.PageBreakBefore {
 		b.WriteString(`<w:pageBreakBefore/>`)
 	}
 	if p.Frame != nil {
 		writeFramePr(&b, p.Frame)
 	}
+	onOff("widowControl", p.WidowControl, p.HasWidowControl)
 	if p.HasNum {
 		fmt.Fprintf(&b, `<w:numPr><w:ilvl w:val="%d"/><w:numId w:val="%d"/></w:numPr>`, p.ILvl, p.NumID)
 	} else if p.ILvl != 0 {
@@ -606,13 +617,17 @@ func (dw *docWriter) writeTblPr(sb *strings.Builder, p TableProps) {
 // writeRow renders a w:tr.
 func (dw *docWriter) writeRow(sb *strings.Builder, row *TableRow) error {
 	sb.WriteString("<w:tr>")
-	if row.Props.IsHeader || row.Props.HeightDxa != 0 {
+	if row.Props.IsHeader || row.Props.HeightDxa != 0 || row.Props.CantSplit {
 		sb.WriteString("<w:trPr>")
-		if row.Props.IsHeader {
-			sb.WriteString("<w:tblHeader/>")
+		if row.Props.CantSplit {
+			sb.WriteString("<w:cantSplit/>")
 		}
+		// Schema order (CT_TrPr): cantSplit, trHeight, tblHeader.
 		if row.Props.HeightDxa != 0 {
 			fmt.Fprintf(sb, `<w:trHeight w:val="%d"/>`, int(row.Props.HeightDxa))
+		}
+		if row.Props.IsHeader {
+			sb.WriteString("<w:tblHeader/>")
 		}
 		sb.WriteString("</w:trPr>")
 	}
