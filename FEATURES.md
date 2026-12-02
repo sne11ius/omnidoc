@@ -274,7 +274,20 @@ bullet's design rationale is in its PR:
   extended clusters (GB3–GB13, including emoji ZWJ sequences and regional-indicator flag pairs),
   read from the UCD tables already vendored with `benoitkugler/textlayout`, so no combining mark,
   jamo, or emoji is ever split. `white-space: nowrap` outranks all of it. Untouched callers — DOCX,
-  SVG text, any page not setting these — keep the whitespace-only breaking path byte-identical.
+  SVG text, any page not setting these — keep the default breaking path byte-identical.
+- **Breaks after hyphens and dashes** (`pkg/internal/layout/inline/hyphenbreak.go`), HTML and DOCX
+  alike: besides spaces, a line may end after a hyphen-minus (UAX #14 class HY) or a BA dash
+  (U+058A, U+2010, U+2012, U+2013) inside a word, so `www.baeckerei-muster.example` wraps as
+  `www.baeckerei-` / `muster.example`, as in Word and browsers. The hyphen stays on the line, and
+  the opportunity is ordinary: the later of it and a space wins. The rules that forbid it are
+  applied: no break before a hyphen (LB21), between a hyphen-minus and a digit (LB25, so `-5` and
+  `2020-2021` hold together; an en dash before a digit may break), after a word-initial hyphen
+  (LB20.1), after a hyphen following a Hebrew letter unless another follows (LB21a), or before
+  closing punctuation, `!`/`?`, `,.:;`, `/`, quotation marks, or a no-break character (LB13, LB19,
+  LB12a). Min-content width counts the new opportunities, as CSS requires. Not opportunities: the
+  soft hyphen U+00AD (breaking there needs an inserted hyphen, i.e. `hyphens: manual`, which is not
+  implemented), the non-breaking hyphen U+2011, and the em dash (UAX #14 class B2). SVG text does
+  not line-break and is unaffected.
 - **`letter-spacing` / `word-spacing` on the CSS text path** (`pkg/internal/css/cascade.go`,
   `pkg/internal/layout/inline/shape.go`, `pkg/internal/layout/css/inline.go`): `letter-spacing: normal | <length>` and
   `word-spacing: normal | <length>`, both inherited, both taking NEGATIVE lengths that tighten,
