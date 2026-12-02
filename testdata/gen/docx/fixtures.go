@@ -153,6 +153,15 @@ var Core = []CoreFixture{
 		Build: tableStyleDocx,
 	},
 	{
+		Name: "keep-with-next",
+		Desc: "Word's pagination controls, one case per page pair: a keepNext heading that " +
+			"follows its paragraph to the next page, a paragraph with widow control off that " +
+			"leaves one line behind, a keepLines paragraph that moves whole, a keepNext chain, " +
+			"and a table whose header row repeats and whose cantSplit rows stay whole",
+		Pages: 10,
+		Build: keepWithNextDocx,
+	},
+	{
 		Name:  "footnote",
 		Desc:  "a footnote reference (superscript marker) with a parsed note",
 		Pages: 1,
@@ -775,6 +784,99 @@ func tabStopsDocx() []byte {
 		AddRel("rId20", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings", "settings.xml", "").
 		Bytes()
 }
+
+// Keep-with-next fixture colours, one per case, so a test can tell which page
+// each case's text landed on.
+var (
+	KeepHeading   = color.RGBA{R: 0xCC, G: 0x22, B: 0x22, A: 0xFF} // keepNext heading
+	KeepNoWidow   = color.RGBA{R: 0x22, G: 0x99, B: 0x33, A: 0xFF} // widowControl off
+	KeepLinesPara = color.RGBA{R: 0x22, G: 0x55, B: 0xCC, A: 0xFF} // keepLines
+	KeepChain     = color.RGBA{R: 0x88, G: 0x22, B: 0xAA, A: 0xFF} // keepNext chain
+	KeepTblHeader = color.RGBA{R: 0xDD, G: 0x77, B: 0x00, A: 0xFF} // repeated header row
+)
+
+// keepLine is a paragraph of 12pt exact lines (a "|" in text breaks the line),
+// optionally starting a page, with extra pPr and a text colour (nil = black).
+func keepLine(text, pPr string, pageBreak bool, c *color.RGBA) string {
+	rPr := ""
+	if c != nil {
+		rPr = `<w:rPr><w:b/><w:color w:val="` + hexRGB(*c) + `"/></w:rPr>`
+	}
+	var runs []string
+	for _, l := range strings.Split(text, "|") {
+		runs = append(runs, `<w:r>`+rPr+`<w:t xml:space="preserve">`+l+`</w:t></w:r>`)
+	}
+	pb := ""
+	if pageBreak {
+		pb = `<w:pageBreakBefore/>`
+	}
+	return `<w:p><w:pPr>` + pb + pPr + `<w:spacing w:after="0" w:line="240" w:lineRule="exact"/></w:pPr>` +
+		strings.Join(runs, `<w:r><w:br/></w:r>`) + `</w:p>`
+}
+
+// hexRGB is c as an OOXML RRGGBB value.
+func hexRGB(c color.RGBA) string {
+	return strings.ToUpper(strconv.FormatUint(uint64(c.R)<<16|uint64(c.G)<<8|uint64(c.B)|1<<24, 16))[1:]
+}
+
+// keepWithNextDocx lays each case out on a fresh page (Letter, 1in margins: 54
+// lines of 12pt) after enough filler lines to leave its paragraph a few lines at
+// the page foot, exactly as the WordCraft probe the expected pages came from:
+//   - 52 lines of filler, then a keepNext heading and a 6-line paragraph: one line
+//     would be left for the paragraph, too few, so the heading moves with it;
+//   - 53 lines, then a 6-line paragraph with widow control off: one line stays;
+//   - 50 lines, then a 6-line keepLines paragraph: it moves whole;
+//   - 51 lines, then two keepNext headings and a 6-line paragraph: the chain moves;
+//   - 43 lines, then a table of a header row and three 4-line cantSplit rows: the
+//     third row, which could otherwise split two lines and two, moves whole to the
+//     next page under the repeated header row.
+func keepWithNextDocx() []byte {
+	fill := func(name string, n int) string {
+		out := keepLine(name+" filler 1", "", true, nil)
+		for i := 2; i <= n; i++ {
+			out += keepLine(name+" filler "+itoa(i), "", false, nil)
+		}
+		return out
+	}
+	six := func(name string) string {
+		var l []string
+		for i := 1; i <= 6; i++ {
+			l = append(l, name+" line "+itoa(i))
+		}
+		return strings.Join(l, "|")
+	}
+	const kn = `<w:keepNext/>`
+	h, nw, kl, ch, th := KeepHeading, KeepNoWidow, KeepLinesPara, KeepChain, KeepTblHeader
+	cell := func(text string, c *color.RGBA) string {
+		return `<w:tc><w:tcPr><w:tcW w:w="4680" w:type="dxa"/></w:tcPr>` + keepLine(text, "", false, c) + `</w:tc>`
+	}
+	row := func(trPr, a, b string, c *color.RGBA) string {
+		return `<w:tr><w:trPr>` + trPr + `</w:trPr>` + cell(a, c) + cell(b, c) + `</w:tr>`
+	}
+	table := `<w:tbl><w:tblPr><w:tblW w:w="9360" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr>` +
+		`<w:tblGrid><w:gridCol w:w="4680"/><w:gridCol w:w="4680"/></w:tblGrid>` +
+		row(`<w:tblHeader/>`, "Header A", "Header B", &th) +
+		row(`<w:cantSplit/>`, "row 1|second|third|fourth", "row 1 B", nil) +
+		row(`<w:cantSplit/>`, "row 2|second|third|fourth", "row 2 B", nil) +
+		row(`<w:cantSplit/>`, "row 3|second|third|fourth", "row 3 B", nil) +
+		`</w:tbl>`
+	body := fill("A", 52) + keepLine("A heading", kn, false, &h) + keepLine(six("A para"), "", false, nil) +
+		fill("D", 53) + keepLine(six("D para"), `<w:widowControl w:val="0"/>`, false, &nw) +
+		fill("E", 50) + keepLine(six("E para"), `<w:keepLines/>`, false, &kl) +
+		fill("G", 51) + keepLine("G heading 1", kn, false, &ch) + keepLine("G heading 2", kn, false, &ch) +
+		keepLine(six("G para"), "", false, nil) +
+		fill("T", 43) + table
+	doc := docOpenR + body + docClose
+	return New().SetDocument(doc).SetStyles(keepStyles).Bytes()
+}
+
+// keepStyles gives the keep-with-next fixture a 10pt default run and no
+// paragraph spacing, so its line count per page is exact.
+const keepStyles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="20"/></w:rPr></w:rPrDefault></w:docDefaults>
+<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>
+</w:styles>`
 
 func footnoteDocx() []byte {
 	p := `<w:p><w:r><w:t xml:space="preserve">A claim needing a citation</w:t></w:r>` +

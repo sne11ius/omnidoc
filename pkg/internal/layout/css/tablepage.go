@@ -47,6 +47,12 @@ func splitTableForPage(tbl *Fragment, pageBottom float64) splitResult {
 	if res, ok := splitTableRowThroughCells(tbl, rows[k], pageBottom, k > 0); ok {
 		return res
 	}
+	// The break falls between rows k-1 and k: a row whose cells avoid the break
+	// after them (break-after: avoid) rides along with the row below, as long as a
+	// row stays on this page.
+	for j := k; j >= 2 && rowAvoidsBreakAfter(tbl, rows[j-1]); j-- {
+		k = j - 1
+	}
 	if k == 0 {
 		return splitResult{tail: tbl} // first row unsplittable: move whole, overflow
 	}
@@ -244,6 +250,17 @@ func isCaptionFragment(f *Fragment) bool {
 // a top Y (a row in the grid). A cell spanning multiple rows extends its band's bottom,
 // so a rowspanning cell keeps its rows together (it is not cut).
 type tableRow struct{ top, bottom float64 }
+
+// rowAvoidsBreakAfter reports whether any cell starting in row band r asks to avoid
+// the break after it (break-after: avoid / avoid-page).
+func rowAvoidsBreakAfter(tbl *Fragment, r tableRow) bool {
+	for _, c := range inFlowChildren(tbl) {
+		if c.Y >= r.top-0.5 && c.Y < r.bottom-0.5 && isAvoidBreak(breakAfter(c)) {
+			return true
+		}
+	}
+	return false
+}
 
 // tableRowBands groups a table fragment's in-flow cell children into vertical row bands,
 // merging cells whose Y-extents overlap (so a rowspanning cell joins the bands it covers),

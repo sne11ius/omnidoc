@@ -466,6 +466,19 @@ var modelCore = []modelFixture{
 			},
 		}}}}
 	}},
+	{"pagination", func() *Document {
+		cell := TableCell{GridSpan: 1, Blocks: []Block{paraOf(ParagraphProps{}, textRun("cell", RunProps{}))}}
+		return &Document{Body: []Block{
+			paraOf(ParagraphProps{KeepNext: true, HasKeepNext: true, KeepLines: true, HasKeepLines: true},
+				textRun("kept", RunProps{})),
+			paraOf(ParagraphProps{HasKeepNext: true, WidowControl: false, HasWidowControl: true},
+				textRun("explicitly off", RunProps{})),
+			{Table: &Table{Grid: []Twips{2000}, Rows: []TableRow{
+				{Props: RowProps{IsHeader: true, CantSplit: true, HeightDxa: 300}, Cells: []TableCell{cell}},
+				{Props: RowProps{CantSplit: true}, Cells: []TableCell{cell}},
+			}}},
+		}}
+	}},
 }
 
 // TestModelRoundTrip pins the writer contract on the constructed corpus:

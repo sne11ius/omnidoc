@@ -179,6 +179,10 @@ type EffectiveParagraph struct {
 	// ShadingExact is false when Shading averages a stripe or cross pattern
 	// (see docx.Shading.Effective).
 	ShadingExact bool
+	// KeepNext/KeepLines/WidowControl are the pagination controls (w:keepNext,
+	// w:keepLines, w:widowControl); WidowControl is on unless the cascade turns
+	// it off, as in Word.
+	KeepNext, KeepLines, WidowControl bool
 }
 
 // EffectiveRun resolves a run's character formatting: docDefaults → paragraph
@@ -264,6 +268,9 @@ func (r *Resolver) EffectiveParagraph(p docx.ParagraphProps) EffectiveParagraph 
 		OutlineLvl:      merged.OutlineLvl,
 		HasOutlineLvl:   merged.HasOutlineLvl,
 		ShadingExact:    true,
+		KeepNext:        merged.KeepNext,
+		KeepLines:       merged.KeepLines,
+		WidowControl:    merged.WidowControl || !merged.HasWidowControl,
 	}
 	if merged.Borders != nil {
 		eff.Borders = *merged.Borders
@@ -409,6 +416,15 @@ func mergePara(base, over docx.ParagraphProps) docx.ParagraphProps {
 	}
 	if over.HasOutlineLvl {
 		out.OutlineLvl, out.HasOutlineLvl = over.OutlineLvl, true
+	}
+	if over.HasKeepNext {
+		out.KeepNext, out.HasKeepNext = over.KeepNext, true
+	}
+	if over.HasKeepLines {
+		out.KeepLines, out.HasKeepLines = over.KeepLines, true
+	}
+	if over.HasWidowControl {
+		out.WidowControl, out.HasWidowControl = over.WidowControl, true
 	}
 	if over.Borders != nil {
 		out.Borders = mergeBorders(base.Borders, *over.Borders)

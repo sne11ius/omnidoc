@@ -110,6 +110,91 @@ func TestBreakAvoidChainOfThree(t *testing.T) {
 	}
 }
 
+// keepSrc is a 300px block, a 20px block with break-after: avoid (a heading kept
+// with what follows), and a paragraph of n lines at a 20px line height.
+func keepSrc(n int, extra string) string {
+	var lines []string
+	for i := range n {
+		lines = append(lines, "line "+itoa(i))
+	}
+	return `<html><body style="margin:0"><div style="height:300px;margin:0">x</div>` +
+		`<div style="height:20px;margin:0;break-after:avoid">heading</div>` +
+		`<p style="margin:0;line-height:20px;` + extra + `">` + strings.Join(lines, "<br>") + `</p></body></html>`
+}
+
+// TestBreakAvoidSplitsNextWhenItsFirstLinesFit: break-after: avoid forbids only
+// the break BETWEEN the heading and the paragraph. With room for three lines under
+// the heading the paragraph splits there, as browsers and Word do, instead of the
+// heading and paragraph both moving and leaving the page foot empty.
+func TestBreakAvoidSplitsNextWhenItsFirstLinesFit(t *testing.T) {
+	const w = 400
+	blocks := measuredBlockHeights(t, keepSrc(6, ""), w)
+	got := bucketBlocks(blocks, 380, w, nolog) // 300 + 20 + 3 lines of 20 = 380
+	if len(got) != 2 || len(got[0].blocks) != 3 {
+		t.Fatalf("pages %v, want page 0 = block, heading, head of the paragraph", bucketSizes(got))
+	}
+	if head := got[0].blocks[2]; len(head.Lines) != 3 {
+		t.Errorf("paragraph head on page 0 has %d lines, want 3", len(head.Lines))
+	}
+}
+
+// TestBreakAvoidCarriesHeadingWithLongParagraph: with room for only one line
+// under the heading (fewer than orphans: 2), the paragraph cannot start on this
+// page, so the heading moves with it — even though heading plus paragraph are
+// taller than a page: the paragraph then splits on the new page. This used to drop
+// the avoid and strand the heading at the page foot.
+func TestBreakAvoidCarriesHeadingWithLongParagraph(t *testing.T) {
+	const w = 400
+	blocks := measuredBlockHeights(t, keepSrc(30, ""), w)
+	var logged bool
+	got := bucketBlocks(blocks, 340, w, func(string, ...any) { logged = true })
+	if len(got) < 2 || len(got[0].blocks) != 1 {
+		t.Fatalf("pages %v, want page 0 = the first block alone", bucketSizes(got))
+	}
+	if len(got[1].blocks) != 2 || got[1].blocks[0] != blocks[1] {
+		t.Errorf("page 1 = %d blocks, want the heading then the paragraph's head", len(got[1].blocks))
+	}
+	if logged {
+		t.Error("the avoid was reported as dropped")
+	}
+}
+
+// TestBreakAvoidFromLastChild: a break-after: avoid on the LAST child of a block
+// applies to the break after the block (CSS Fragmentation §3.1), so a list whose
+// last item keeps with the next paragraph stays with it.
+func TestBreakAvoidFromLastChild(t *testing.T) {
+	const w = 400
+	src := `<html><body style="margin:0"><div style="height:300px;margin:0">x</div>` +
+		`<div style="margin:0"><div style="height:20px;margin:0">item</div>` +
+		`<div style="height:20px;margin:0;break-after:avoid">last item</div></div>` +
+		`<div style="height:60px;margin:0;break-inside:avoid">kept</div></body></html>`
+	blocks := measuredBlockHeights(t, src, w)
+	got := bucketBlocks(blocks, 380, w, nolog)
+	if len(got) != 2 || len(got[0].blocks) != 1 || len(got[1].blocks) != 2 {
+		t.Fatalf("pages %v, want {block} {list, kept}", bucketSizes(got))
+	}
+}
+
+// TestSplitMixedBlockHonoursAvoid: inside a split container the break between two
+// children honours break-after: avoid too — the heading child moves to the next
+// page with the child below it instead of ending this one.
+func TestSplitMixedBlockHonoursAvoid(t *testing.T) {
+	const w = 400
+	src := `<html><body style="margin:0"><section style="margin:0">` +
+		`<div style="height:300px;margin:0">x</div>` +
+		`<div style="height:20px;margin:0;break-after:avoid">heading</div>` +
+		`<div style="height:60px;margin:0;break-inside:avoid">kept</div>` +
+		`</section></body></html>`
+	section := measuredBlockHeights(t, src, w)[0]
+	res := splitAnyBlockForPage(section, section.Y+340, 2, 2)
+	if res.head == nil || res.tail == nil {
+		t.Fatalf("section did not split")
+	}
+	if n := len(inFlowChildren(res.head)); n != 1 {
+		t.Errorf("head holds %d children, want 1 (the heading follows the kept block)", n)
+	}
+}
+
 func nolog(string, ...any) {}
 
 func bucketSizes(bs []pageBucket) []int {

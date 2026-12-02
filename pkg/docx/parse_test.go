@@ -280,3 +280,25 @@ func TestParseOutlineLvl(t *testing.T) {
 		}
 	}
 }
+
+// TestParsePaginationProps covers Word's pagination controls: keepNext,
+// keepLines and widowControl with their on/off values, and w:cantSplit rows.
+func TestParsePaginationProps(t *testing.T) {
+	doc := mustParse(t, `<?xml version="1.0"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
+<w:p><w:pPr><w:keepNext/><w:keepLines w:val="0"/><w:widowControl w:val="off"/></w:pPr></w:p>
+<w:p/>
+<w:tbl><w:tr><w:trPr><w:cantSplit/><w:tblHeader/></w:trPr><w:tc><w:p/></w:tc></w:tr></w:tbl>
+</w:body></w:document>`)
+	p := doc.Body[0].Paragraph.Props
+	if !p.KeepNext || !p.HasKeepNext || p.KeepLines || !p.HasKeepLines || p.WidowControl || !p.HasWidowControl {
+		t.Errorf("pPr = keepNext %v/%v keepLines %v/%v widowControl %v/%v, want on/set, off/set, off/set",
+			p.KeepNext, p.HasKeepNext, p.KeepLines, p.HasKeepLines, p.WidowControl, p.HasWidowControl)
+	}
+	if q := doc.Body[1].Paragraph.Props; q.HasKeepNext || q.HasKeepLines || q.HasWidowControl {
+		t.Errorf("plain paragraph has pagination props set: %+v", q)
+	}
+	if r := doc.Body[2].Table.Rows[0].Props; !r.CantSplit || !r.IsHeader {
+		t.Errorf("trPr = %+v, want cantSplit and tblHeader", r)
+	}
+}

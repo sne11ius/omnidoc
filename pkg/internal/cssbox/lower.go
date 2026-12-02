@@ -436,6 +436,21 @@ func paragraphStyle(eff style.EffectiveParagraph) gcss.ComputedStyle {
 	if eff.PageBreakBefore {
 		cs.BreakBefore = "page" // paragraph-level w:pageBreakBefore (distinct from a mid-run page break)
 	}
+	// Word's pagination controls, as CSS fragmentation hints. keepNext forbids the
+	// break after the paragraph, so it shares a page with the next one's first
+	// lines; keepLines forbids a break inside it; widow control is Word's two-line
+	// minimum at a page's foot and head, and without it a single line may stand
+	// alone.
+	if eff.KeepNext {
+		cs.BreakAfter = "avoid"
+	}
+	if eff.KeepLines {
+		cs.BreakInside = "avoid"
+	}
+	cs.Widows, cs.Orphans = 2, 2
+	if !eff.WidowControl {
+		cs.Widows, cs.Orphans = 1, 1
+	}
 	cs.MarginTop = pt(eff.SpaceBeforePt)
 	cs.MarginBottom = pt(eff.SpaceAfterPt)
 	cs.MarginLeft = pt(eff.IndentLeftPt)
