@@ -7,15 +7,11 @@ import (
 	"github.com/nathanstitt/omnidoc/pkg/internal/render"
 )
 
-// The bundled sans-serif face lacks the square bullet (and others); Glyph must still
-// return an outline + advance for every CSS bullet style so list markers render.
+// SyntheticBullet returns an outline + advance for every CSS bullet style, so list
+// markers render where no face has the code point.
 func TestSyntheticBulletGlyphs(t *testing.T) {
-	face, ok := LoadStandard("sans-serif", Style{})
-	if !ok {
-		t.Fatal("LoadStandard sans-serif failed")
-	}
 	for _, r := range []rune{'•', '◦', '▪', '●', '○', '◾', '■'} {
-		outline, adv, ok := face.Glyph(r)
+		outline, adv, ok := SyntheticBullet(r)
 		if !ok {
 			t.Errorf("Glyph(%q) ok=false, want a marker outline", r)
 			continue
@@ -29,11 +25,11 @@ func TestSyntheticBulletGlyphs(t *testing.T) {
 	}
 }
 
-// syntheticBullet returns false for non-bullet runes so the real font path is used.
+// SyntheticBullet returns false for non-bullet runes so the real font path is used.
 func TestSyntheticBulletRejectsNonBullets(t *testing.T) {
 	for _, r := range []rune{'a', '1', '-', '.', ' ', '*', '·'} {
-		if _, _, ok := syntheticBullet(r); ok {
-			t.Errorf("syntheticBullet(%q) ok=true, want false", r)
+		if _, _, ok := SyntheticBullet(r); ok {
+			t.Errorf("SyntheticBullet(%q) ok=true, want false", r)
 		}
 	}
 }
@@ -94,4 +90,23 @@ func subpathAreaSigns(p *render.Path) []float64 {
 	}
 	flush()
 	return signs
+}
+
+// TestGlyphReportsMissingBullet pins that Face.Glyph reports a bullet the face
+// lacks as missing instead of synthesizing it: the shaper must get the chance to
+// fall back to a face that draws the real glyph (a text ■ at its own size) first.
+func TestGlyphReportsMissingBullet(t *testing.T) {
+	face, ok := LoadStandard("sans-serif", Style{})
+	if !ok {
+		t.Fatal("LoadStandard sans-serif failed")
+	}
+	for _, r := range []rune{'▪', '■'} {
+		if _, _, ok := face.Glyph(r); ok {
+			t.Errorf("Glyph(%q) ok=true on a face without it, want false so fallback runs", r)
+		}
+	}
+	// A bullet the face does have is still its own glyph.
+	if _, _, ok := face.Glyph('•'); !ok {
+		t.Error("Glyph('•') ok=false, want the face's own bullet")
+	}
 }

@@ -15,11 +15,14 @@ const (
 	kappa = 0.5522847498307936
 )
 
-// syntheticBullet returns a synthesized outline (em units, Y up) and advance for a
-// list-marker bullet rune, so bullets render even when the bundled face has no glyph
-// for that code point (the TeX Gyre substitutes lack ▪ U+25AA, for example). This
-// mirrors how browsers paint list markers as geometry rather than font glyphs, which
-// makes the marker font-independent and robust.
+// SyntheticBullet returns a synthesized outline (em units, Y up) and advance for a
+// list-marker bullet rune, so bullets render even when no available face has a glyph
+// for that code point (the TeX Gyre substitutes lack ▪ U+25AA, for example). Browsers
+// paint list markers as geometry rather than font glyphs, which is what this mirrors.
+//
+// It is a LAST resort, after per-character fallback: the shapes are list-bullet sized
+// (0.35 em), so a ■ written as text would shrink to a marker if this pre-empted a font
+// that draws it at its real size. Face.Glyph therefore never returns it.
 //
 // It handles the three CSS bullet styles and their common Unicode spellings:
 //   - disc   "•" (U+2022) and "●" (U+25CF)            → a filled circle
@@ -27,7 +30,7 @@ const (
 //   - square "▪" (U+25AA), "◾" (U+25FE), "■" (U+25A0) → a filled square
 //
 // ok is false for any other rune (the caller then falls back to the real font path).
-func syntheticBullet(r rune) (outline *render.Path, advanceEm float64, ok bool) {
+func SyntheticBullet(r rune) (outline *render.Path, advanceEm float64, ok bool) {
 	switch r {
 	case '•', '●':
 		return discPath(), bulletAdvanceEm, true

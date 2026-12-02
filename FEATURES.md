@@ -745,7 +745,11 @@ bullet's design rationale is in its PR:
   but keeps the supplied directory. A directory face serves every style (no bold/italic
   selection). The directory skips font collections (`.ttc`, `.otc`) and unreadable files with a log. Answers cache
   per (rune, family list, style). A fallback glyph carries the face it resolved from, since a GID is
-  only meaningful against its own face.
+  only meaningful against its own face. The synthetic bullet shapes (`bullet.go`: •●◦○▪◾■) come
+  only AFTER this search fails, before `.notdef`: they are list-bullet sized (0.35 em), so letting
+  them pre-empt fallback shrank a text ■ to a marker even where a supplied font draws it at its real
+  size. HTML and DOCX share this order (`docx-glyph-fallback` golden). Form-control text has no
+  per-character fallback and so no synthetic bullet either.
 - **Vertical font metrics** (`pkg/internal/font/program.go`, `family.go`): `Face.GlyphVAdvance` and
   `Face.VMetrics` expose `vmtx`/`vhea` alongside the horizontal `GlyphAdvance`/`Metrics`, for
   vertical writing modes. **The advance is normalized to a POSITIVE downward distance in em units**
