@@ -615,19 +615,39 @@ func (dw *docWriter) writeTable(sb *strings.Builder, t *Table) error {
 // writeTblPr renders table-level properties in schema order.
 func (dw *docWriter) writeTblPr(sb *strings.Builder, p TableProps) {
 	var b strings.Builder
+	if p.StyleID != "" {
+		b.WriteString(`<w:tblStyle w:val="` + escXMLAttr.Replace(p.StyleID) + `"/>`)
+	}
+	if p.RowBandSize != 0 {
+		fmt.Fprintf(&b, `<w:tblStyleRowBandSize w:val="%d"/>`, p.RowBandSize)
+	}
+	if p.ColBandSize != 0 {
+		fmt.Fprintf(&b, `<w:tblStyleColBandSize w:val="%d"/>`, p.ColBandSize)
+	}
 	switch {
 	case p.WidthDxa != 0:
 		fmt.Fprintf(&b, `<w:tblW w:w="%d" w:type="dxa"/>`, int(p.WidthDxa))
 	case p.WidthPct != 0:
 		fmt.Fprintf(&b, `<w:tblW w:w="%d" w:type="pct"/>`, p.WidthPct)
 	}
-	if p.Justify != JustifyLeft {
+	if p.HasJustify || p.Justify != JustifyLeft {
 		b.WriteString(`<w:jc w:val="` + justifyVal(p.Justify) + `"/>`)
 	}
 	writeBorders(&b, "tblBorders", p.Borders)
 	writeShd(&b, p.Shading)
 	if p.LayoutFixed {
 		b.WriteString(`<w:tblLayout w:type="fixed"/>`)
+	}
+	writeCellMargins(&b, "tblCellMar", p.CellMargins)
+	if l := p.Look; l != nil {
+		on := func(v bool) string {
+			if v {
+				return "1"
+			}
+			return "0"
+		}
+		fmt.Fprintf(&b, `<w:tblLook w:firstRow="%s" w:lastRow="%s" w:firstColumn="%s" w:lastColumn="%s" w:noHBand="%s" w:noVBand="%s"/>`,
+			on(l.FirstRow), on(l.LastRow), on(l.FirstColumn), on(l.LastColumn), on(l.NoHBand), on(l.NoVBand))
 	}
 	if b.Len() == 0 {
 		return
@@ -688,14 +708,7 @@ func (dw *docWriter) writeTcPr(sb *strings.Builder, cell *TableCell, withChange 
 	case VMergeContinue:
 		b.WriteString(`<w:vMerge w:val="continue"/>`)
 	}
-	writeBorders(&b, "tcBorders", cell.Props.Borders)
-	writeShd(&b, cell.Props.Shading)
-	switch cell.Props.VAlign {
-	case VAlignCenter:
-		b.WriteString(`<w:vAlign w:val="center"/>`)
-	case VAlignBottom:
-		b.WriteString(`<w:vAlign w:val="bottom"/>`)
-	}
+	writeCellPropsTail(&b, cell.Props)
 	if cell.Ins != nil {
 		b.WriteString("<w:cellIns")
 		writeRevAttrs(&b, *cell.Ins)
@@ -729,15 +742,48 @@ func (dw *docWriter) writeTcPrInner(sb *strings.Builder, cell *TableCell) {
 	if cell.Props.WidthDxa != 0 {
 		fmt.Fprintf(&b, `<w:tcW w:w="%d" w:type="dxa"/>`, int(cell.Props.WidthDxa))
 	}
-	writeBorders(&b, "tcBorders", cell.Props.Borders)
-	writeShd(&b, cell.Props.Shading)
-	switch cell.Props.VAlign {
-	case VAlignCenter:
-		b.WriteString(`<w:vAlign w:val="center"/>`)
-	case VAlignBottom:
-		b.WriteString(`<w:vAlign w:val="bottom"/>`)
-	}
+	writeCellPropsTail(&b, cell.Props)
 	sb.WriteString(b.String())
+}
+
+// writeCellPropsTail emits a tcPr's borders, shading, margins and vertical
+// alignment, in schema order. An explicit shading or alignment is written even
+// at its default, since it overrides the table style's.
+func writeCellPropsTail(b *strings.Builder, p CellProps) {
+	writeBorders(b, "tcBorders", p.Borders)
+	if p.HasShading {
+		writeShdAlways(b, p.Shading)
+	} else {
+		writeShd(b, p.Shading)
+	}
+	writeCellMargins(b, "tcMar", p.Margins)
+	switch {
+	case p.VAlign == VAlignCenter:
+		b.WriteString(`<w:vAlign w:val="center"/>`)
+	case p.VAlign == VAlignBottom:
+		b.WriteString(`<w:vAlign w:val="bottom"/>`)
+	case p.HasVAlign:
+		b.WriteString(`<w:vAlign w:val="top"/>`)
+	}
+}
+
+// writeCellMargins emits a w:tblCellMar / w:tcMar (wrapper) with its set
+// edges, in schema order; nothing when no edge is set.
+func writeCellMargins(sb *strings.Builder, wrapper string, m CellMargins) {
+	if m == (CellMargins{}) {
+		return
+	}
+	sb.WriteString("<w:" + wrapper + ">")
+	for _, e := range []struct {
+		side string
+		w    Twips
+		has  bool
+	}{{"top", m.Top, m.HasTop}, {"left", m.Left, m.HasLeft}, {"bottom", m.Bottom, m.HasBottom}, {"right", m.Right, m.HasRight}} {
+		if e.has {
+			fmt.Fprintf(sb, `<w:%s w:w="%d" w:type="dxa"/>`, e.side, int(e.w))
+		}
+	}
+	sb.WriteString("</w:" + wrapper + ">")
 }
 
 // writeBorders emits a four-edge border set; edges that are entirely unset are
@@ -748,6 +794,8 @@ func writeBorders(sb *strings.Builder, wrapper string, b BoxBorders) {
 	writeBorderEdge(&inner, "left", b.Left)
 	writeBorderEdge(&inner, "bottom", b.Bottom)
 	writeBorderEdge(&inner, "right", b.Right)
+	writeBorderEdge(&inner, "insideH", b.InsideH)
+	writeBorderEdge(&inner, "insideV", b.InsideV)
 	writeBorderEdge(&inner, "between", b.Between)
 	writeBorderEdge(&inner, "bar", b.Bar)
 	if inner.Len() == 0 {
