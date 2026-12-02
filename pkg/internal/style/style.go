@@ -6,7 +6,8 @@
 //  1. document defaults (w:docDefaults)
 //  2. inside a table cell, the table style and the conditional formats that
 //     select the cell (see table.go)
-//  3. the named style chain (w:pStyle / w:rStyle, following w:basedOn to the root)
+//  3. the named style chains (w:pStyle, then a run's w:rStyle, each following
+//     w:basedOn to the root)
 //  4. direct formatting on the run/paragraph (w:rPr / w:pPr)
 //
 // A property set at a higher layer overrides a lower one; an unset property
@@ -137,9 +138,9 @@ type EffectiveRun struct {
 	HasShd    bool
 	Caps      bool
 	SmallCaps bool
-	// StyleID is the run's character-style reference (w:rStyle), identity only —
-	// no formatting cascades from it (see EffectiveRun's doc). The conversion
-	// path reads it to recover run semantics (e.g. CodeChar marks inline code).
+	// StyleID is the run's character-style reference (w:rStyle). Its formatting
+	// is already merged in (see EffectiveRun); the conversion path also reads the
+	// id to recover run semantics (e.g. CodeChar marks inline code).
 	StyleID string
 }
 
@@ -182,8 +183,7 @@ type EffectiveParagraph struct {
 
 // EffectiveRun resolves a run's character formatting: docDefaults → paragraph
 // style's run props (the linked character formatting of the paragraph style) →
-// direct rPr. (A character-style reference on the run, w:rStyle, would layer
-// between the paragraph style and direct props; it is not yet modeled.)
+// the run's character style (w:rStyle, down its basedOn chain) → direct rPr.
 func (r *Resolver) EffectiveRun(p docx.ParagraphProps, run docx.RunProps) EffectiveRun {
 	var merged docx.RunProps
 	if r.styles != nil {
@@ -192,6 +192,9 @@ func (r *Resolver) EffectiveRun(p docx.ParagraphProps, run docx.RunProps) Effect
 	merged = mergeRun(merged, r.tableRun)
 	if styleID := r.effectiveParaStyleID(p); styleID != "" {
 		merged = mergeRun(merged, r.mergedRun[styleID])
+	}
+	if run.StyleID != "" {
+		merged = mergeRun(merged, r.mergedRun[run.StyleID])
 	}
 	merged = mergeRun(merged, run)
 

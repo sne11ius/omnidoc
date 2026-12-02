@@ -779,7 +779,9 @@ bullet's design rationale is in its PR:
 
 - **Parse + cascade** (`pkg/docx`, `pkg/internal/style`): the ZIP/OPC container, `document.xml`
   (paragraphs, runs, `w:t`/`w:br`/`w:tab`), run and paragraph properties, section geometry
-  (`w:sectPr`), and the full `docDefaults → basedOn → direct` cascade.
+  (`w:sectPr`), and the full `docDefaults → basedOn → direct` cascade. A run's character style
+  (`w:rStyle`, down its own `basedOn` chain) layers between the paragraph style and the run's
+  direct properties.
 - **Zip bombs are bounded in aggregate, not just per part** (`maxTotalPartBytes`, 512 MiB; the same
   budget in `pkg/internal/epub`): both readers already capped each part at 256 MiB, but both do bulk reads —
   `word/media/*` for DOCX, every container entry for EPUB — so N parts each just under the per-part
@@ -919,6 +921,11 @@ bullet's design rationale is in its PR:
   `w:tblPr`/`w:trPr`, a table style's `w:trPr`, `w:tblInd`, and percentage cell margins. Inside
   borders set by a conditional format apply to every inner edge of the cells it selects, not only
   to edges between two of them.
+- **Hyperlinks look the way their runs say**, as in Word: a `w:hyperlink` adds no formatting of
+  its own, so the blue underline comes from the Hyperlink character style (or direct formatting)
+  when the run has it, and a link formatted otherwise (italic navy, no underline) keeps that. The
+  link target still reaches the conversion writers. `hyperlink` golden,
+  colour-asserted.
 
 **HTML/DOCX → PDF writer** (`pkg/internal/pdfwrite`, `WritePDF`):
 

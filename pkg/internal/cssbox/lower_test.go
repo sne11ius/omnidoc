@@ -275,30 +275,42 @@ func TestLowerAlignmentMapping(t *testing.T) {
 	}
 }
 
-func TestLowerHyperlinkStylesRuns(t *testing.T) {
+// TestLowerHyperlinkKeepsRunFormatting pins that a w:hyperlink adds no look of
+// its own, as in Word: its runs keep their formatting (here italic navy, no
+// underline), and the usual blue underline comes from the Hyperlink character
+// style the run references. Both are still marked as links for conversion.
+func TestLowerHyperlinkKeepsRunFormatting(t *testing.T) {
+	navy := color.RGBA{R: 0x14, G: 0x34, B: 0x66, A: 0xFF}
+	blue := color.RGBA{R: 0x05, G: 0x63, B: 0xC1, A: 0xFF}
 	d := &docx.Document{
 		Section: docx.SectionProps{PageW: 12240, PageH: 15840, MarginLeft: 1440, MarginRight: 1440, MarginTop: 1440, MarginBottom: 1440},
+		Styles: &docx.Styles{ByID: map[string]*docx.Style{
+			"Hyperlink": {ID: "Hyperlink", Type: "character",
+				Run: docx.RunProps{Color: blue, HasColor: true, Underline: true, HasUnderline: true}},
+		}},
 		Body: []docx.Block{{Paragraph: &docx.Paragraph{Content: []docx.ParaChild{
 			{Run: &docx.Run{Text: "see "}},
-			{Hyperlink: linkWith("the site")},
+			{Hyperlink: &docx.Hyperlink{Anchor: "ch_6", Runs: []docx.Run{{Text: "own",
+				Props: docx.RunProps{Italic: true, HasItalic: true, Color: navy, HasColor: true}}}}},
+			{Hyperlink: &docx.Hyperlink{RelID: "rId5", Runs: []docx.Run{{Text: "styled",
+				Props: docx.RunProps{StyleID: "Hyperlink"}}}}},
 		}}}},
 	}
-	root := lowerDoc(t, d)
-	body := root.Children[len(root.Children)-1]
-	para := body.Children[0]
-	// two inline text boxes: "see " (default) and "the site" (link-styled).
-	if len(para.Children) != 2 {
-		t.Fatalf("paragraph inline children = %d, want 2", len(para.Children))
+	para := lowerDoc(t, d).Children[0].Children[0]
+	if len(para.Children) != 3 {
+		t.Fatalf("paragraph inline children = %d, want 3", len(para.Children))
 	}
-	link := para.Children[1]
-	if link.Text != "the site" {
-		t.Fatalf("link text = %q, want 'the site'", link.Text)
+	own, styled := para.Children[1], para.Children[2]
+	if own.SemTag != "a" || styled.SemTag != "a" {
+		t.Errorf("SemTags = %q / %q, want a / a", own.SemTag, styled.SemTag)
 	}
-	if link.Style.TextDecorationLine != "underline" {
-		t.Fatalf("link decoration = %q, want underline", link.Style.TextDecorationLine)
+	if own.Style.Color != navy || !own.Style.Italic || own.Style.TextDecorationLine == "underline" {
+		t.Errorf("own-formatted link = colour %v italic %v decoration %q, want navy italic, not underlined",
+			own.Style.Color, own.Style.Italic, own.Style.TextDecorationLine)
 	}
-	if link.Style.Color.B != 0xEE || link.Style.Color.R != 0x00 {
-		t.Fatalf("link color = %+v, want #0000EE", link.Style.Color)
+	if styled.Style.Color != blue || styled.Style.TextDecorationLine != "underline" {
+		t.Errorf("Hyperlink-style link = colour %v decoration %q, want the style's blue underline",
+			styled.Style.Color, styled.Style.TextDecorationLine)
 	}
 }
 
