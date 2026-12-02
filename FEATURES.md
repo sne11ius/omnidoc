@@ -796,6 +796,21 @@ bullet's design rationale is in its PR:
   resource. Fully-opaque, Normal-blend output is unchanged byte-for-byte — no resource and no `gs`
   operator are emitted.
 
+- **Document outline (PDF bookmarks)**: every heading becomes an `/Outlines` entry, nested by
+  level and opening at the heading's top-left corner (`/XYZ left top null`, so the reader's zoom is
+  kept). HTML takes `h1`–`h6`; DOCX takes `w:outlineLvl`, resolved through the style chain and then
+  direct formatting (so a custom-named style with an outline level counts, and a direct level 9
+  demotes a Heading paragraph to body text), falling back to a `HeadingN` style id when no level is
+  set anywhere. A skipped level nests under the nearest shallower heading. Titles are the heading's
+  text with whitespace collapsed (a numbered DOCX heading keeps its number) and go out as
+  PDFDocEncoding when plain ASCII, UTF-16BE otherwise.
+  Entries are in source order although floats and positioned boxes paint in their own layers, a
+  heading split across pages yields one entry, and a heading inside a running header or margin box
+  is not an entry (it repeats on every page). All items are written open. The position travels as
+  a `layout.AnchorKind` item, so relative offsets, CSS transforms, and pdfwrite's band slicing move
+  it like a glyph; drawing backends ignore it (`paint.Navigator` is an optional Device capability).
+  A document without headings is byte-identical to before.
+
 **Any → SVG writer** (`pkg/internal/svgwrite`, `WriteSVG`, CLI `convert <in> <out>.svg`):
 
 - A third `render.Device` that serializes paint operations to SVG markup. It works for **every**
