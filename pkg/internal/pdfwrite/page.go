@@ -368,7 +368,7 @@ func assemble(out io.Writer, rendered []renderedPage, embed *fontEmbedder, opts 
 	w.setRoot(catalog)
 	if opts.Title != "" {
 		info := w.alloc()
-		w.put(info, Dict{"Title": String(opts.Title)})
+		w.put(info, Dict{"Title": textString(opts.Title)})
 		w.setInfo(info)
 	}
 	return w.serialize(out)

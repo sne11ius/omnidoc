@@ -26,6 +26,11 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - `FormatFromMIME("application/vnd.ms-excel")` returns `FormatXLS` (it was `FormatUnknown`).
 
+### Fixed
+
+- `PDFOptions.Title` with characters outside ASCII was written as raw UTF-8 and showed as mojibake
+  in PDF readers; it is now a UTF-16BE text string.
+
 ## [1.1.2] — 2026-10-29
 
 No breaking API changes. The behaviour changes listed under "Fixed" fix bugs.
