@@ -1033,7 +1033,12 @@ func (e *Engine) lineBox(b *cssbox.Box, line inline.Line) (height, ascent float6
 //   - auto ("multiple", LineHeight em m): height single×m, baseline at ascent,
 //     so the extra space of 1.5 or double spacing sits below the text;
 //   - exact (LineHeight pt v): height v, text bottom-aligned (baseline at
-//     v - descent), so a short exact line clips at the top rather than the bottom;
+//     v - descent), so a short exact line clips at the top rather than the bottom,
+//     as Word is known to cut off the tops of characters. Measured from 6pt to 30pt
+//     lines and for Arial, Times and Courier: WordCraft puts the baseline at
+//     v - descent every time. It is not proportional to the font's ascent (an
+//     18pt line of 10pt Arial would put it at 14.68pt, WordCraft at 15.88pt), and
+//     LibreOffice's fixed 4/5 of v (14.40pt there) is its own rule, not Word's;
 //   - atLeast (LineHeightMin v): single, or v bottom-aligned like exact when v is
 //     larger.
 //
