@@ -1,6 +1,7 @@
 package cssbox
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/nathanstitt/omnidoc/pkg/docx"
@@ -67,8 +68,9 @@ func TestLowerBulletListMarker(t *testing.T) {
 
 func TestLowerListPrependsMarkerText(t *testing.T) {
 	// A decimal-numbered item must render its marker: the list-item box's FIRST
-	// child is a real inline text box carrying the marker "1. " (the DOCX path skips
-	// the HTML resolveCounters pass, so the marker has to be lowered as a child here).
+	// child is a real inline text box carrying the marker "1.", followed by the
+	// level's default suffix, a preserved tab (the DOCX path skips the HTML
+	// resolveCounters pass, so the marker has to be lowered as children here).
 	num, _ := docxParseNumbering()
 	d := &docx.Document{
 		Section:   docx.SectionProps{PageW: 12240, PageH: 15840, MarginLeft: 1440, MarginRight: 1440, MarginTop: 1440, MarginBottom: 1440},
@@ -91,8 +93,11 @@ func TestLowerListPrependsMarkerText(t *testing.T) {
 	if marker.Display != lcssbox.DisplayInline {
 		t.Fatalf("marker Display = %v, want DisplayInline", marker.Display)
 	}
-	if marker.Text != "1. " {
-		t.Fatalf("marker Text = %q, want %q", marker.Text, "1. ")
+	if marker.Text != "1." {
+		t.Fatalf("marker Text = %q, want %q", marker.Text, "1.")
+	}
+	if tab := item.Children[1]; tab.Text != "\t" || tab.Style.WhiteSpace != "pre-wrap" {
+		t.Fatalf("marker suffix = %q (%s), want a preserved tab", tab.Text, tab.Style.WhiteSpace)
 	}
 	// The item content ("First item") must still be present as a later child.
 	var haveContent bool
@@ -128,4 +133,45 @@ func numberingWith(numID int, lvl docx.NumLevel) *docx.Numbering {
 	n.Abstract[0] = map[int]docx.NumLevel{0: lvl}
 	n.Instances[numID] = docx.NumInstance{AbstractID: 0}
 	return n
+}
+
+// TestListMarkerSuffix pins w:suff: the default and "tab" follow the marker
+// with a preserved tab, "space" with a space, "nothing" with nothing; the
+// level's indent and tab stops reach the paragraph under its direct formatting.
+func TestListMarkerSuffix(t *testing.T) {
+	for suff, want := range map[string][]string{
+		"":        {"1.", "\t"},
+		"tab":     {"1.", "\t"},
+		"space":   {"1. "},
+		"nothing": {"1."},
+	} {
+		num := numberingWith(1, docx.NumLevel{Format: docx.NumFmtDecimal, Text: "%1.", Suffix: suff,
+			IndentLeft: 720, HasIndentLeft: true, Hanging: 360, HasHanging: true,
+			TabStops: []docx.TabStop{{PosTwips: 1440, Align: "num"}}})
+		d := &docx.Document{Section: docx.SectionProps{PageW: 12240, PageH: 15840}, Numbering: num,
+			Body: []docx.Block{listItemBlock(1, 0, "item")}}
+		item := bodyOf(lowerDoc(t, d)).Children[0].Children[0]
+		var got []string
+		for _, c := range item.Children[:len(want)] {
+			got = append(got, c.Text)
+		}
+		if strings.Join(got, "|") != strings.Join(want, "|") || item.Children[len(want)].Text != "item" {
+			t.Errorf("suff %q: marker boxes %q, want %q then the item text", suff, got, want)
+		}
+		st := item.Style
+		if st.MarginLeft.Value != 36 || st.TextIndent.Value != -18 {
+			t.Errorf("suff %q: level indent not applied: margin-left %v, text-indent %v", suff, st.MarginLeft, st.TextIndent)
+		}
+		if ts := st.TabStops; ts == nil || len(ts.Stops) != 2 || ts.Stops[1].Pos != 36 {
+			t.Errorf("suff %q: tab stops = %+v, want the hanging stop at 0 and the level's at 36pt", suff, ts)
+		}
+	}
+	// Direct formatting beats the level.
+	num := numberingWith(1, docx.NumLevel{Format: docx.NumFmtDecimal, Text: "%1.", IndentLeft: 720, HasIndentLeft: true})
+	blk := listItemBlock(1, 0, "item")
+	blk.Paragraph.Props.IndentLeft, blk.Paragraph.Props.HasIndentLeft = 1440, true
+	d := &docx.Document{Section: docx.SectionProps{PageW: 12240, PageH: 15840}, Numbering: num, Body: []docx.Block{blk}}
+	if ml := bodyOf(lowerDoc(t, d)).Children[0].Children[0].Style.MarginLeft.Value; ml != 72 {
+		t.Errorf("direct w:ind under a level indent: margin-left %v, want 72", ml)
+	}
 }

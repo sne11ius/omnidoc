@@ -32,7 +32,8 @@ type Resolver struct {
 	mergedRun  map[string]docx.RunProps
 	mergedPara map[string]docx.ParagraphProps
 
-	defaultTab docx.Twips // w:defaultTabStop, 0 = unspecified
+	defaultTab docx.Twips      // w:defaultTabStop, 0 = unspecified
+	numbering  *docx.Numbering // list levels, whose indent and tabs a numbered paragraph takes
 }
 
 // defaults applied when the document supplies neither a value nor a style: 11pt
@@ -55,6 +56,7 @@ func NewResolver(d *docx.Document, logf func(string, ...any)) *Resolver {
 		mergedRun:  map[string]docx.RunProps{},
 		mergedPara: map[string]docx.ParagraphProps{},
 		defaultTab: d.DefaultTabStop,
+		numbering:  d.Numbering,
 	}
 	if r.styles != nil {
 		for id := range r.styles.ByID {
@@ -223,6 +225,9 @@ func (r *Resolver) EffectiveParagraph(p docx.ParagraphProps) EffectiveParagraph 
 	if styleID := r.effectiveParaStyleID(p); styleID != "" {
 		merged = mergePara(merged, r.mergedPara[styleID])
 	}
+	if lvl, ok := r.listLevel(p); ok {
+		merged = mergePara(merged, lvl)
+	}
 	merged = mergePara(merged, p)
 
 	eff := EffectiveParagraph{
@@ -259,6 +264,25 @@ func (r *Resolver) EffectiveParagraph(p docx.ParagraphProps) EffectiveParagraph 
 		eff.FirstLinePt = docx.Twips(merged.FirstLine).Points()
 	}
 	return eff
+}
+
+// listLevel returns the paragraph properties a numbered paragraph takes from its
+// list level (w:lvl > w:pPr): the indent and the tab stops. They sit between the
+// paragraph style and the paragraph's direct formatting, as in Word, so a list
+// item lines up on its level's hanging indent unless the paragraph sets its own.
+func (r *Resolver) listLevel(p docx.ParagraphProps) (docx.ParagraphProps, bool) {
+	if !p.HasNum || r.numbering == nil {
+		return docx.ParagraphProps{}, false
+	}
+	lvl, ok := r.numbering.Level(p.NumID, p.ILvl)
+	if !ok {
+		return docx.ParagraphProps{}, false
+	}
+	return docx.ParagraphProps{
+		IndentLeft: lvl.IndentLeft, HasIndentLeft: lvl.HasIndentLeft,
+		FirstLine: -lvl.Hanging, HasFirstLine: lvl.HasHanging,
+		TabStops: lvl.TabStops,
+	}, true
 }
 
 // effectiveParaStyleID returns the paragraph's explicit style id, or the

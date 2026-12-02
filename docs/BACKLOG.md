@@ -206,8 +206,6 @@ trusting any entry that has aged** — grep for the claimed symptom first.
     the margin or indent) is not parsed, so it is dropped. It needs a run-level model element and
     a stop that the tab carries itself rather than the paragraph.
   - A `bar` stop draws a vertical rule at its position in Word; it is skipped.
-  - A list number's suffix tab (`w:suff`, default tab) is lowered as a space after the marker,
-    so the item text does not align on the hanging indent's stop.
   - RTL paragraphs keep CSS tab-size columns: their stops run from the right edge.
   - Intrinsic sizing (`measureContent`, used by auto table columns, shrink-to-fit boxes) measures
     a tab at its CSS tab-size width, not at its stop.
