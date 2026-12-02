@@ -109,6 +109,14 @@ var Core = []CoreFixture{
 		Build: fidelityDocx,
 	},
 	{
+		Name: "paragraph-frames",
+		Desc: "paragraph borders and shading from styles (basedOn), docDefaults and direct " +
+			"formatting: a grouped box with a left bar, a between border, a shaded notice, a " +
+			"heading rule, shading-only paragraphs, a pct pattern, and dashed/double/dotted edges",
+		Pages: 1,
+		Build: paragraphFramesDocx,
+	},
+	{
 		Name: "model-specimen",
 		Desc: "a document CONSTRUCTED through the public pkg/docx model and serialized with " +
 			"docx.Bytes — the writer-first consumer path — sampling styles, emphasis, shading, " +
@@ -473,3 +481,83 @@ func runPropsDocx() []byte {
 	doc := docOpen + p + docClose
 	return New().SetDocument(doc).Bytes()
 }
+
+// pPara is a paragraph with a raw pPr body and one plain run.
+func pPara(pPr, text string) string {
+	return `<w:p><w:pPr>` + pPr + `</w:pPr><w:r><w:t xml:space="preserve">` + text + `</w:t></w:r></w:p>`
+}
+
+// paragraphFramesDocx exercises w:pBdr and w:shd: the colours are chosen so a
+// pixel test can tell each part apart (navy and gold bars, pale blue and pale
+// yellow fills).
+func paragraphFramesDocx() []byte {
+	box := func(style string) string { return `<w:pStyle w:val="` + style + `"/>` }
+	doc := docOpen +
+		pPara(box("Heading1"), "A heading with a bottom rule") +
+		pPara(box("Note"), "Note box: three paragraphs, one box.") +
+		pPara(box("Note"), "The space between them is filled and the navy bar runs through.") +
+		pPara(box("Note"), "Only the last paragraph draws the bottom edge.") +
+		para("", "", "A plain paragraph between the boxes.") +
+		pPara(box("NoteRequired"), "NoteRequired is based on Note and only changes the bar to gold,") +
+		pPara(box("NoteRequired"), "and adds a dotted between border.") +
+		pPara(box("Draft"), "Draft notice: a gold bar and a pale yellow fill, no other edges.") +
+		pPara(`<w:shd w:val="clear" w:color="auto" w:fill="E2EFD9"/><w:spacing w:after="120"/>`, "Shading without borders does not group:") +
+		pPara(`<w:shd w:val="clear" w:color="auto" w:fill="E2EFD9"/><w:spacing w:after="120"/>`, "the space after the first paragraph stays white.") +
+		pPara(`<w:shd w:val="pct25" w:color="C00000" w:fill="auto"/>`, "A pct25 red pattern over white paints a pale red.") +
+		pPara(`<w:pBdr><w:top w:val="dashed" w:sz="8" w:space="2" w:color="7030A0"/>`+
+			`<w:left w:val="double" w:sz="6" w:space="4" w:color="7030A0"/>`+
+			`<w:bottom w:val="dotted" w:sz="12" w:space="2" w:color="7030A0"/>`+
+			`<w:right w:val="single" w:sz="4" w:space="4" w:color="auto"/></w:pBdr>`,
+			"Direct borders: dashed top, double left, dotted bottom, auto right.") +
+		pPara(box("Note")+`<w:pBdr><w:left w:val="nil"/></w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="auto"/>`,
+			"Note with the bar and fill removed by direct formatting.") +
+		docClose
+	return New().SetDocument(doc).SetStyles(paragraphFramesStyles).Bytes()
+}
+
+// paragraphFramesStyles carries the box styles; NoteRequired inherits Note's
+// edges and fill and overrides only the left bar, adding a between border.
+const paragraphFramesStyles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:docDefaults>
+    <w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="22"/></w:rPr></w:rPrDefault>
+    <w:pPrDefault><w:pPr><w:spacing w:after="160"/></w:pPr></w:pPrDefault>
+  </w:docDefaults>
+  <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>
+  <w:style w:type="paragraph" w:styleId="Heading1">
+    <w:name w:val="heading 1"/><w:basedOn w:val="Normal"/>
+    <w:pPr><w:pBdr><w:bottom w:val="single" w:sz="8" w:space="1" w:color="2E74B5"/></w:pBdr><w:spacing w:before="0" w:after="200"/></w:pPr>
+    <w:rPr><w:b/><w:sz w:val="28"/><w:color w:val="2E74B5"/></w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Note">
+    <w:name w:val="Note"/><w:basedOn w:val="Normal"/>
+    <w:pPr>
+      <w:pBdr>
+        <w:top w:val="single" w:sz="4" w:space="4" w:color="EAEFF5"/>
+        <w:left w:val="single" w:sz="28" w:space="8" w:color="143466"/>
+        <w:bottom w:val="single" w:sz="4" w:space="4" w:color="EAEFF5"/>
+        <w:right w:val="single" w:sz="4" w:space="8" w:color="EAEFF5"/>
+      </w:pBdr>
+      <w:shd w:val="clear" w:color="auto" w:fill="EAEFF5"/>
+      <w:spacing w:before="0" w:after="60"/>
+      <w:ind w:left="170" w:right="170"/>
+    </w:pPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="NoteRequired">
+    <w:name w:val="Note (required)"/><w:basedOn w:val="Note"/>
+    <w:pPr><w:pBdr>
+      <w:left w:val="single" w:sz="28" w:space="8" w:color="F5B400"/>
+      <w:between w:val="dotted" w:sz="8" w:space="4" w:color="143466"/>
+    </w:pBdr></w:pPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Draft">
+    <w:name w:val="Draft notice"/><w:basedOn w:val="Normal"/>
+    <w:pPr>
+      <w:pBdr><w:left w:val="single" w:sz="24" w:space="6" w:color="F5B400"/></w:pBdr>
+      <w:shd w:val="clear" w:color="auto" w:fill="FFF6D6"/>
+      <w:spacing w:before="240" w:after="240"/>
+      <w:ind w:left="170"/>
+    </w:pPr>
+    <w:rPr><w:color w:val="143466"/></w:rPr>
+  </w:style>
+</w:styles>`

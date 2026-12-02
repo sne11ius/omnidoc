@@ -12,7 +12,7 @@ Status legend: ☐ open · ◐ in progress.
 
 ## Where it stands
 
-**43 open · 2 in progress**, audited against the code on 2026-09-01 (see below). The engine is
+**45 open · 2 in progress**, audited against the code on 2026-09-01 (see below). The engine is
 feature-complete across its stated scope; what remains is a long tail of approximations, each
 degrading gracefully — and, where a degradation changes rendering, saying so in the log.
 
@@ -179,6 +179,14 @@ trusting any entry that has aged** — grep for the claimed symptom first.
 - ☐ **M5. Embedded fonts** — de-obfuscate `word/fonts/*`, which also fixes bold/italic. *Medium.* DOCX
   additionally resolves bundled-only today: the `OSFontProvider` seam exists and the HTML and PDF
   backends install it, but `docxDocument` (`reflow_backend.go`) does not.
+
+- ☐ **M6. Paragraph border groups across a page break** — Word and LibreOffice draw the bottom
+  border at the foot of the page and repeat the top border on the next one; the engine slices the
+  group's box (CSS `box-decoration-break: slice`, `splitHead`/`splitTail` and the block paginator).
+  Needs `clone` decoration in the paginator for the wrapper box `cssbox/frame.go` emits. *Medium.*
+- ☐ **M7. Paragraph bar border (`w:pBdr/w:bar`)** — parsed and round-tripped, not drawn (logged).
+  Word draws it as a vertical rule beside the paragraph, outside the box; its exact offset needs a
+  Word reference rendering (LibreOffice ignores it). *Small.*
 
 ## XLSX editor
 
