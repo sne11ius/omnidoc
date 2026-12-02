@@ -783,6 +783,10 @@ bullet's design rationale is in its PR:
   synthesized `@page` stylesheet. The old flat model and engine are deleted.
 - **DOCX fidelity**: lists/numbering, tables, images, headers/footers, and multi-section documents.
   Lowering lets most of these reuse the CSS engine's existing vocabulary.
+- **Negative indents reach into the page margin**, as in Word and LibreOffice: a negative `w:left` or
+  `w:right`, and a `w:hanging` wider than `w:left`, in the body and in headers/footers (a letterhead
+  logo right-aligned past the right margin). They lower to negative CSS margins and text-indent.
+  `negative-indent` core fixture + golden, with each paragraph's ink extent asserted by colour.
 
 **HTML/DOCX → PDF writer** (`pkg/internal/pdfwrite`, `WritePDF`):
 
