@@ -427,6 +427,12 @@ type ParagraphProps struct {
 	HasIndentLeft, HasIndentRight, HasFirstLine bool
 	// PageBreakBefore forces the paragraph to start a new page (w:pageBreakBefore).
 	PageBreakBefore bool
+	// OutlineLvl is the paragraph's outline level (w:outlineLvl w:val): 0 is the
+	// top level (Word's Heading 1 carries 0), 8 the deepest, and 9 explicitly
+	// marks body text. HasOutlineLvl distinguishes an explicit 0 from "unset", so
+	// a direct value can override the one a style supplies.
+	OutlineLvl    int
+	HasOutlineLvl bool
 	// Borders are the paragraph borders (w:pBdr top/left/bottom/right), or nil
 	// when unset. The between/bar edges are not modeled. Rendering ignores
 	// paragraph borders today; the field round-trips for conversion (the

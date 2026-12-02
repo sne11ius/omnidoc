@@ -147,6 +147,7 @@ var modelCore = []modelFixture{
 			Line: 360, LineRule: LineRuleExact, HasLine: true,
 			IndentLeft: 720, HasIndentLeft: true, IndentRight: 360, HasIndentRight: true,
 			FirstLine: -180, HasFirstLine: true, PageBreakBefore: true,
+			OutlineLvl: 1, HasOutlineLvl: true,
 			Borders: &BoxBorders{
 				Bottom: Border{Style: "single", SizeEighthPt: 6, Color: rgba(0xD8, 0xDE, 0xE4), HasColor: true},
 				Top:    Border{None: true},

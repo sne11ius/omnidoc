@@ -140,6 +140,11 @@ type EffectiveParagraph struct {
 	IndentRightPt   float64
 	FirstLinePt     float64
 	PageBreakBefore bool
+	// OutlineLvl is the resolved w:outlineLvl (0 = top level … 8; 9 = body
+	// text), valid only when HasOutlineLvl is set by the style chain or the
+	// paragraph's direct formatting.
+	OutlineLvl    int
+	HasOutlineLvl bool
 }
 
 // EffectiveRun resolves a run's character formatting: docDefaults → paragraph
@@ -216,6 +221,8 @@ func (r *Resolver) EffectiveParagraph(p docx.ParagraphProps) EffectiveParagraph 
 	eff := EffectiveParagraph{
 		Justify:         merged.Justify,
 		PageBreakBefore: merged.PageBreakBefore,
+		OutlineLvl:      merged.OutlineLvl,
+		HasOutlineLvl:   merged.HasOutlineLvl,
 	}
 	if merged.HasSpacingBefore {
 		eff.SpaceBeforePt = docx.Twips(merged.SpacingBefore).Points()
@@ -330,6 +337,9 @@ func mergePara(base, over docx.ParagraphProps) docx.ParagraphProps {
 	}
 	if over.PageBreakBefore {
 		out.PageBreakBefore = true
+	}
+	if over.HasOutlineLvl {
+		out.OutlineLvl, out.HasOutlineLvl = over.OutlineLvl, true
 	}
 	if over.Borders != nil {
 		out.Borders = over.Borders

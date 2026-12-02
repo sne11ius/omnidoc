@@ -374,6 +374,9 @@ func (dw *docWriter) writePPrDepth(sb *strings.Builder, p ParagraphProps, withCh
 	if p.HasJustify {
 		b.WriteString(`<w:jc w:val="` + justifyVal(p.Justify) + `"/>`)
 	}
+	if p.HasOutlineLvl {
+		fmt.Fprintf(&b, `<w:outlineLvl w:val="%d"/>`, p.OutlineLvl)
+	}
 	if p.SectPr != nil {
 		dw.writeSectPr(&b, *p.SectPr)
 	}

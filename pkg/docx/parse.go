@@ -830,6 +830,12 @@ func applyPPrChild(props *ParagraphProps, e xml.StartElement) {
 		applyIndent(props, e)
 	case "framePr":
 		props.Frame = parseFramePr(e)
+	case "outlineLvl":
+		// ST_DecimalNumber restricted to 0..9; an out-of-range value is ignored
+		// rather than clamped, since it carries no defined meaning.
+		if n, ok := wAttrInt(e, "val"); ok && n >= 0 && n <= 9 {
+			props.OutlineLvl, props.HasOutlineLvl = n, true
+		}
 	}
 }
 
