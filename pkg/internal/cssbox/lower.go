@@ -442,6 +442,14 @@ func paragraphStyle(eff style.EffectiveParagraph) gcss.ComputedStyle {
 	cs.MarginRight = pt(eff.IndentRightPt)
 	cs.TextIndent = pt(eff.FirstLinePt) // negative = hanging
 	cs.TabStops = tabStops(eff)
+	// Word breaks a word too long for its line between characters rather than
+	// letting it overflow, in a table cell as in body text, and takes a few
+	// punctuation positions first (inline.Run.PunctBreaks). overflow-wrap:
+	// anywhere is the CSS form of that last resort, including its effect on
+	// min-content: an auto-width table column can narrow below a long token, as a
+	// Word column does instead of pushing the table off the page.
+	cs.OverflowWrap = "anywhere"
+	cs.PunctBreaks = true
 	applyLineHeight(&cs, eff)
 	return cs
 }

@@ -555,6 +555,7 @@ func (e *Engine) gatherInlineRunsIn(ctx context.Context, b *cssbox.Box, contentW
 				Color:           child.Style.Color,
 				WhiteSpace:      child.Style.WhiteSpace,
 				WordBreak:       wordBreakMode(child.Style),
+				PunctBreaks:     child.Style.PunctBreaks,
 				LetterSpacingPt: spacingPt(child.Style.LetterSpacing, child.Style.FontSizePt),
 				WordSpacingPt:   spacingPt(child.Style.WordSpacing, child.Style.FontSizePt),
 				Underline:       child.Style.TextDecorationLine == "underline",

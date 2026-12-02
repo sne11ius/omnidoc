@@ -88,6 +88,12 @@ func firstRune(g Glyph) (rune, bool) {
 // because glyphs[i-1] ends in a hyphen or dash (see the rules above). i must be in
 // (0, len(glyphs)).
 func hyphenBreakBefore(glyphs []Glyph, i int) bool {
+	// Text that carries Word's measured punctuation rule (Glyph.PunctBreaks, set by
+	// the DOCX lowering) breaks after hyphens by that rule instead, which differs from
+	// UAX #14: Word breaks "-1", for one. punctbreak.go decides for such glyphs.
+	if glyphs[i-1].PunctBreaks {
+		return false
+	}
 	prev, ok := lastRune(glyphs[i-1])
 	if !ok || !breakAfterClass(prev) {
 		return false

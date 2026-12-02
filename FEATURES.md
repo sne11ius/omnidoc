@@ -950,6 +950,19 @@ bullet's design rationale is in its PR:
   when the run has it, and a link formatted otherwise (italic navy, no underline) keeps that. The
   link target still reaches the conversion writers. `hyperlink` golden,
   colour-asserted.
+- **Word line breaking inside words** (`pkg/internal/layout/inline/punctbreak.go`, DOCX only): a
+  token wider than its line (a URL, a UUID, a JSON value in a narrow table cell) breaks instead of
+  overflowing. Word first takes punctuation opportunities, then breaks between characters
+  (`overflow-wrap: anywhere`, so an auto-width column can narrow below the token as Word's does).
+  The punctuation rule is not UAX #14 (Word breaks "-1", keeps "/a" and "?a" together) and is
+  undocumented, so it is a table measured on WordCraft over every ordered pair of printable ASCII
+  marks plus a letter and a digit, and the Unicode dashes and quotes: after `-`, `!`, `|`, `}`,
+  the dashes and the ellipsis before anything but a closing mark; after `/` or `?` before
+  anything but a closer or an alphanumeric; after `,` `:` `;` `.` before an opening bracket or
+  `$ % + \`; after `)` `]` before an opening bracket. On the probe set and on real-world documents the
+  line breaks are WordCraft's, character for character. HTML keeps CSS's spaces-only default.
+  Not covered: `w:softHyphen` is not parsed (a literal U+00AD always draws), and U+200B ZERO
+  WIDTH SPACE is drawn space-wide and is no opportunity (in HTML too).
 
 **HTML/DOCX → PDF writer** (`pkg/internal/pdfwrite`, `WritePDF`):
 

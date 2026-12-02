@@ -66,6 +66,11 @@ type Run struct {
 	// zero value (WordBreakNormal) is the CSS initial state and the historical behavior,
 	// so a caller that never sets it (e.g. the DOCX engine) is unaffected.
 	WordBreak WordBreakMode
+	// PunctBreaks adds the break opportunities Word takes inside a word (see
+	// punctbreak.go): after a hyphen or dash and a few other marks, and before an
+	// opening bracket that follows punctuation. Carried onto every glyph. False (the
+	// default, and what CSS asks for here) leaves spaces as the only opportunities.
+	PunctBreaks bool
 	// InlineBox identifies the innermost non-replaced INLINE box (a <span>, <em>, <a>…)
 	// this run came from, or nil when the run's nearest box is the block itself. Like
 	// Underline it is carried opaquely onto every glyph (Glyph.InlineBox); the shaper
@@ -308,6 +313,9 @@ type Glyph struct {
 	// value (WordBreakNormal) is whitespace-only breaking, the historical behavior, so a
 	// caller that never sets Run.WordBreak (e.g. DOCX) is unaffected.
 	WordBreak WordBreakMode
+	// PunctBreaks carries Run.PunctBreaks: the breaker may break inside this glyph's
+	// word at Word's punctuation opportunities.
+	PunctBreaks bool
 	// Underline carries the run's text-decoration: underline onto the glyph, for the
 	// engine's line emitter to paint as an underline rule. The shaper does not act on
 	// it. Zero (false) for callers that don't set Run.Underline (e.g. DOCX).
@@ -496,7 +504,7 @@ func ShapeContext(ctx context.Context, faces *layoutfont.FaceCache, runs []Run, 
 		}
 		spaceAdv := spaceEm * r.SizePt
 		tabStop := tabSize * spaceAdv // width of one tab-stop interval, points
-		base := Glyph{Color: col, SizePt: r.SizePt, AscentPt: asc * r.SizePt, DescentPt: desc * r.SizePt, LineGapPt: gap * r.SizePt, NoWrap: noWrap, WordBreak: r.WordBreak, Underline: r.Underline, Strike: r.Strike, InlineBox: r.InlineBox, Nav: r.Nav, BaselineShiftPt: r.BaselineShiftPt, Face: face}
+		base := Glyph{Color: col, SizePt: r.SizePt, AscentPt: asc * r.SizePt, DescentPt: desc * r.SizePt, LineGapPt: gap * r.SizePt, NoWrap: noWrap, WordBreak: r.WordBreak, PunctBreaks: r.PunctBreaks, Underline: r.Underline, Strike: r.Strike, InlineBox: r.InlineBox, Nav: r.Nav, BaselineShiftPt: r.BaselineShiftPt, Face: face}
 		// Complex-script segments (Arabic and friends) are shaped as whole runs through
 		// harfbuzz rather than rune-at-a-time, since a letter's form depends on its
 		// neighbours. runes carries the run's text once so segments can be sliced from

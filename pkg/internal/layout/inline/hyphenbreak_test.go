@@ -83,3 +83,42 @@ func TestHyphenBreakRespectsNoWrap(t *testing.T) {
 		t.Errorf("nowrap text broke into %d lines, want 1", len(lines))
 	}
 }
+
+// TestWordPunctuationRuleWinsForDOCX pins the precedence between the two in-word
+// rules: text carrying Word's measured punctuation rule (PunctBreaks, DOCX) breaks
+// "x-1" after the hyphen as Word does, while other text keeps UAX #14, which holds
+// a hyphen-minus to a following digit (LB25).
+func TestWordPunctuationRuleWinsForDOCX(t *testing.T) {
+	text := func(gs []Glyph) []string {
+		var out []string
+		for _, ln := range Break(gs, 5.5, 5.5) {
+			var sb strings.Builder
+			for _, g := range ln.Glyphs {
+				sb.WriteString(string(g.Runes))
+			}
+			out = append(out, sb.String())
+		}
+		return out
+	}
+	if got := strings.Join(text(runeGlyphs("aaaa-1bbb")), "|"); got != "aaaa-1bbb" {
+		t.Errorf("UAX #14 text: lines %q, want no break in \"-1\"", got)
+	}
+	gs := runeGlyphs("aaaa-1bbb")
+	for i := range gs {
+		gs[i].PunctBreaks = true
+	}
+	if got := strings.Join(text(gs), "|"); got != "aaaa-|1bbb" {
+		t.Errorf("Word-rule text: lines %q, want a break after the hyphen", got)
+	}
+	// And the other way round: UAX #14 breaks after a figure dash (BA), Word does not.
+	if got := strings.Join(text(runeGlyphs("aaa\u2012bbbb")), "|"); got != "aaa\u2012|bbbb" {
+		t.Errorf("UAX #14 text: lines %q, want a break after the figure dash", got)
+	}
+	gs = runeGlyphs("aaa\u2012bbbb")
+	for i := range gs {
+		gs[i].PunctBreaks = true
+	}
+	if got := strings.Join(text(gs), "|"); got != "aaa\u2012bbbb" {
+		t.Errorf("Word-rule text: lines %q, want no break after the figure dash", got)
+	}
+}
