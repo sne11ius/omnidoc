@@ -166,10 +166,17 @@ func lowerBlocks(blocks []docx.Block, r *style.Resolver, num *docx.Numbering, re
 func lowerParagraph(p *docx.Paragraph, r *style.Resolver, rels map[string]docx.Relationship) []*lcssbox.Box {
 	eff := r.EffectiveParagraph(p.Props)
 	semTag, headingLvl := paragraphSemantics(p.Props.StyleID)
+	// The paragraph's own font is that of its paragraph mark, approximated by the
+	// style-level run formatting (the mark's direct w:rPr is not modelled). It sizes
+	// a line that holds no text, as Word gives an empty paragraph the height of its
+	// mark, and it is what an anonymous box inherits.
+	mark := r.EffectiveRun(p.Props, docx.RunProps{})
 	newBlock := func() *lcssbox.Box {
+		cs := paragraphStyle(eff)
+		cs.FontFamily, cs.FontSizePt, cs.Bold, cs.Italic = mark.Family, mark.SizePt, mark.Bold, mark.Italic
 		return &lcssbox.Box{
 			Kind: lcssbox.BoxBlock, Display: lcssbox.DisplayBlock,
-			Formatting: lcssbox.InlineFC, Style: paragraphStyle(eff),
+			Formatting: lcssbox.InlineFC, Style: cs,
 			SemTag: semTag, HeadingLvl: headingLvl,
 		}
 	}
@@ -475,26 +482,27 @@ func alignString(j docx.Justify) string {
 // pt builds a point-valued Length.
 func pt(v float64) gcss.Length { return gcss.Length{Value: v, Unit: gcss.UnitPt} }
 
-// applyLineHeight maps DOCX line spacing onto LineHeight (auto/exact) and
-// LineHeightMin (atLeast). CRITICAL: for auto, set an explicit UnitAuto or a real em
-// multiple — NEVER leave LineHeight zero-valued ({0,UnitPx}), which resolves to a
+// applyLineHeight maps DOCX line spacing onto the Word line model the engine runs
+// under FontLineMetrics: no spacing or auto with line=240 is single (LineHeight
+// auto), auto with another value is that multiple of single (em), exact is a point
+// value, and atLeast is single floored by LineHeightMin. Single is the font's own
+// line metric, so none of these depend on the font size the way CSS em does.
+// CRITICAL: never leave LineHeight zero-valued ({0,UnitPx}), which resolves to a
 // literal line height of 0 (every DOCX line would collapse to height 0).
 func applyLineHeight(cs *gcss.ComputedStyle, eff style.EffectiveParagraph) {
+	cs.FontLineMetrics = true
+	cs.LineHeight = gcss.Length{Unit: gcss.UnitAuto} // single
 	if !eff.HasLine {
-		cs.LineHeight = gcss.Length{Unit: gcss.UnitAuto} // metrics-based default
 		return
 	}
 	switch eff.LineRule {
 	case docx.LineRuleExact:
 		cs.LineHeight = pt(eff.LineValue) // EffectiveParagraph converts exact/atLeast to points
 	case docx.LineRuleAtLeast:
-		cs.LineHeight = gcss.Length{Unit: gcss.UnitAuto} // natural height, floored by the min
 		cs.LineHeightMin = pt(eff.LineValue)
 	default: // auto: LineValue in 240ths of a line
-		if mult := eff.LineValue / 240; mult > 0 {
+		if mult := eff.LineValue / 240; mult > 0 && mult != 1 {
 			cs.LineHeight = gcss.Length{Value: mult, Unit: gcss.UnitEm}
-		} else {
-			cs.LineHeight = gcss.Length{Unit: gcss.UnitAuto}
 		}
 	}
 }

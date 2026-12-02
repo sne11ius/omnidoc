@@ -39,7 +39,7 @@ func (e *Engine) layoutInline(ctx context.Context, b *cssbox.Box, contentW, cont
 	var runs []inline.Run
 	e.gatherInlineRuns(ctx, b, contentW, &runs, &atomics)
 	if len(runs) == 0 {
-		return nil, 0, nil
+		return nil, e.emptyWordLine(b), nil
 	}
 
 	// 2. Shape once (width-independent).
@@ -191,8 +191,8 @@ func (e *Engine) layoutInline(ctx context.Context, b *cssbox.Box, contentW, cont
 		// paragraph of Latin-only text this is a no-op on the same backing slice.
 		line := inline.MakeVisualLine(lineGlyphs, bidiDir(dir))
 
-		lh := e.effectiveLineHeight(b, line)
-		baselineY := penY + ascentOfLine(line)
+		lh, ascent := e.lineBox(b, line)
+		baselineY := penY + ascent
 
 		// Count the justification gaps on the LOGICAL glyphs: CountSpaces excludes the
 		// run of spaces that ENDS the text, which it finds by scanning from the end of
@@ -869,6 +869,20 @@ func firstInlineTextAlign(b *cssbox.Box) string {
 // carries the cascaded line-height/font-size from the real ancestor (see
 // makeTextBox). The first BoxText is authoritative — every text leaf under the same
 // anon block shares the inherited value.
+// firstInlineStyle returns the style of b's first text leaf, which carries the
+// inherited line properties an anonymous box's own zero style lacks.
+func firstInlineStyle(b *cssbox.Box) (gcss.ComputedStyle, bool) {
+	for _, c := range b.Children {
+		if c.Kind == cssbox.BoxText {
+			return c.Style, true
+		}
+		if st, ok := firstInlineStyle(c); ok {
+			return st, true
+		}
+	}
+	return gcss.ComputedStyle{}, false
+}
+
 func firstInlineLineHeight(b *cssbox.Box) (lh gcss.Length, fontSizePt float64, ok bool) {
 	for _, c := range b.Children {
 		if c.Kind == cssbox.BoxText {
@@ -991,6 +1005,84 @@ func (e *Engine) effectiveLineHeight(b *cssbox.Box, line inline.Line) float64 {
 	if atomic := atomicLineExtent(line); atomic > h {
 		h = atomic
 	}
+	return h
+}
+
+// lineBox returns a line's height and the distance from its top to its baseline.
+// Under FontLineMetrics (DOCX) it is Word's line; otherwise the CSS line of
+// effectiveLineHeight with the baseline at ascentOfLine.
+func (e *Engine) lineBox(b *cssbox.Box, line inline.Line) (height, ascent float64) {
+	st := b.Style
+	if isAnonymous(b) {
+		if leaf, ok := firstInlineStyle(b); ok {
+			st = leaf
+		}
+	}
+	if !st.FontLineMetrics {
+		return e.effectiveLineHeight(b, line), ascentOfLine(line)
+	}
+	return wordLineBox(st, line)
+}
+
+// wordLineBox lays a line out as Word does, against the font line metrics of the
+// glyphs on it (font.Face.LineMetrics): ascent and descent are the largest of
+// them, scaled by each glyph's size, and a single line is their sum. Measured
+// against WordCraft (Liberation fonts, which carry Arial's, Times New Roman's and
+// Courier New's metrics), to the hundredth of a point:
+//
+//   - auto ("multiple", LineHeight em m): height single×m, baseline at ascent,
+//     so the extra space of 1.5 or double spacing sits below the text;
+//   - exact (LineHeight pt v): height v, text bottom-aligned (baseline at
+//     v - descent), so a short exact line clips at the top rather than the bottom;
+//   - atLeast (LineHeightMin v): single, or v bottom-aligned like exact when v is
+//     larger.
+//
+// A line with no glyph carrying metrics falls back to the glyph extents the
+// inline core measured. An atomic box (an image) is a floor on the height.
+func wordLineBox(st gcss.ComputedStyle, line inline.Line) (height, ascent float64) {
+	var asc, desc float64
+	for _, g := range line.Glyphs {
+		if g.Face == nil || g.Atomic != nil {
+			continue
+		}
+		if a, d, ok := g.Face.LineMetrics(); ok {
+			asc = max(asc, a*g.SizePt)
+			desc = max(desc, d*g.SizePt)
+		}
+	}
+	if asc+desc == 0 {
+		asc, desc = line.AscentPt, line.DescentPt
+	}
+	single := asc + desc
+	height, ascent = single, asc
+	switch lh := st.LineHeight; lh.Unit {
+	case gcss.UnitPt, gcss.UnitPx:
+		height, ascent = lh.Value, lh.Value-desc
+	case gcss.UnitEm, gcss.UnitNumber:
+		height = single * lh.Value
+	}
+	if m := st.LineHeightMin; (m.Unit == gcss.UnitPt || m.Unit == gcss.UnitPx) && m.Value > height {
+		height, ascent = m.Value, m.Value-desc
+	}
+	if atomic := atomicLineExtent(line); atomic > height {
+		height, ascent = atomic, max(ascent, line.AtomAscentPt)
+	}
+	return height, ascent
+}
+
+// emptyWordLine is the height of a DOCX paragraph with no inline content: Word
+// gives it one line of its paragraph mark's font, under the paragraph's line
+// spacing (WordCraft agrees: an empty 10pt Arial paragraph is 11.5pt). Every other
+// box with no inline content keeps the CSS answer, zero.
+func (e *Engine) emptyWordLine(b *cssbox.Box) float64 {
+	if !b.Style.FontLineMetrics || isAnonymous(b) || b.Style.FontSizePt <= 0 {
+		return 0
+	}
+	face, ok := e.faces.Resolve(b.Style.FontFamily, styleFor(b))
+	if !ok {
+		return 0
+	}
+	h, _ := wordLineBox(b.Style, inline.Line{Glyphs: []inline.Glyph{{Face: face, SizePt: b.Style.FontSizePt}}})
 	return h
 }
 

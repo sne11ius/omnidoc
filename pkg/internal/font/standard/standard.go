@@ -110,6 +110,13 @@ type Substitute struct {
 	Data []byte
 	// Kind is the program format of Data.
 	Kind Kind
+	// LineAscent and LineDescent are the Word line metrics, in em, of the font this
+	// substitute is metric-compatible with (Arial for Heros, Times New Roman for
+	// Termes, Courier New for Inconsolata): usWinAscent plus external leading, and
+	// usWinDescent. The substitute stands in for that font's layout, and the Type1
+	// programs carry no OS/2 table to read them from. Zero for the script faces,
+	// whose own tables are used.
+	LineAscent, LineDescent float64
 }
 
 // family holds the four weight/slant variants of a bundled font family. A missing
@@ -118,22 +125,28 @@ type Substitute struct {
 // pick always returns a usable Substitute.
 type family struct {
 	regular, bold, italic, boldItalic Substitute
+	// lineAscent/lineDescent are stamped on every variant pick returns; see
+	// Substitute.LineAscent.
+	lineAscent, lineDescent float64
 }
 
 // pick returns the variant matching bold/italic, falling back to the nearest bundled
 // weight when the exact variant is not shipped (recorded via the returned Substitute's
 // Name so the caller can log the approximation).
 func (f family) pick(bold, italic bool) Substitute {
+	var s Substitute
 	switch {
 	case bold && italic:
-		return f.boldItalic
+		s = f.boldItalic
 	case bold:
-		return f.bold
+		s = f.bold
 	case italic:
-		return f.italic
+		s = f.italic
 	default:
-		return f.regular
+		s = f.regular
 	}
+	s.LineAscent, s.LineDescent = f.lineAscent, f.lineDescent
+	return s
 }
 
 // The three bundled families, each with its weight/slant variants. Heros (sans) and
@@ -145,18 +158,24 @@ var (
 		bold:       Substitute{Name: "TeXGyreHeros-Bold", Data: herosBoldPFB, Kind: KindType1},
 		italic:     Substitute{Name: "TeXGyreHeros-Italic", Data: herosItalicPFB, Kind: KindType1},
 		boldItalic: Substitute{Name: "TeXGyreHeros-BoldItalic", Data: herosBoldItalicPFB, Kind: KindType1},
+		// Arial: usWinAscent 1854 + external leading 67, usWinDescent 434, upm 2048.
+		lineAscent: 1921.0 / 2048, lineDescent: 434.0 / 2048,
 	}
 	termes = family{
 		regular:    Substitute{Name: "TeXGyreTermes-Regular", Data: termesPFB, Kind: KindType1},
 		bold:       Substitute{Name: "TeXGyreTermes-Bold", Data: termesBoldPFB, Kind: KindType1},
 		italic:     Substitute{Name: "TeXGyreTermes-Italic", Data: termesItalicPFB, Kind: KindType1},
 		boldItalic: Substitute{Name: "TeXGyreTermes-BoldItalic", Data: termesBoldItalicPFB, Kind: KindType1},
+		// Times New Roman: usWinAscent 1825 + external leading 87, usWinDescent 443.
+		lineAscent: 1912.0 / 2048, lineDescent: 443.0 / 2048,
 	}
 	mono = family{
 		regular:    Substitute{Name: "Inconsolata-Regular", Data: inconsolataTTF, Kind: KindTrueType},
 		bold:       Substitute{Name: "Inconsolata-Bold", Data: inconsolataBoldTTF, Kind: KindTrueType},
 		italic:     Substitute{Name: "Inconsolata-Regular", Data: inconsolataTTF, Kind: KindTrueType},  // no upright-italic bundled
 		boldItalic: Substitute{Name: "Inconsolata-Bold", Data: inconsolataBoldTTF, Kind: KindTrueType}, // bold-italic → bold
+		// Courier New: usWinAscent 1705, usWinDescent 615, no line gap.
+		lineAscent: 1705.0 / 2048, lineDescent: 615.0 / 2048,
 	}
 	// Script families. Unlike the Latin substitutes above these are NOT
 	// general-purpose: each covers only its own script (Noto Sans Hebrew has no

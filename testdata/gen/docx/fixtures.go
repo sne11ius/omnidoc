@@ -116,6 +116,43 @@ var Core = []CoreFixture{
 		Pages: 1,
 		Build: modelSpecimenDocx,
 	},
+	{
+		Name: "line-spacing",
+		Desc: "Word line spacing: single, 1.15, 1.5 and double multiples, exact (tight and " +
+			"loose), at-least, a 20pt run raising its line, Times and Courier metrics, and an " +
+			"empty paragraph",
+		Pages: 1,
+		Build: lineSpacingDocx,
+	},
+}
+
+// lineSpacingDocx exercises each w:spacing line rule on wrapping 10pt Arial text.
+// The paragraphs are unshaded on purpose: paragraph shading is a separate feature,
+// and this golden should change only when line placement does.
+func lineSpacingDocx() []byte {
+	text := "The quick brown fox jumps over the lazy dog, and the lazy dog jumps right back over the quick brown fox to even the score."
+	p := func(label, spacing, font, extraRun string) string {
+		run := func(sz, t string) string {
+			return `<w:r><w:rPr><w:rFonts w:ascii="` + font + `" w:hAnsi="` + font + `"/><w:sz w:val="` + sz + `"/></w:rPr>` +
+				`<w:t xml:space="preserve">` + t + `</w:t></w:r>`
+		}
+		return `<w:p><w:pPr><w:spacing w:before="0" w:after="120" ` + spacing + `/></w:pPr>` +
+			run("20", label+": ") + extraRun + run("20", text) + `</w:p>`
+	}
+	big := `<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="40"/></w:rPr><w:t xml:space="preserve">Big </w:t></w:r>`
+	body := p("Single", `w:line="240" w:lineRule="auto"`, "Arial", "") +
+		p("1.15", `w:line="276" w:lineRule="auto"`, "Arial", "") +
+		p("1.5", `w:line="360" w:lineRule="auto"`, "Arial", "") +
+		p("Double", `w:line="480" w:lineRule="auto"`, "Arial", "") +
+		p("Exact 9pt", `w:line="180" w:lineRule="exact"`, "Arial", "") +
+		p("Exact 18pt", `w:line="360" w:lineRule="exact"`, "Arial", "") +
+		p("At least 18pt", `w:line="360" w:lineRule="atLeast"`, "Arial", "") +
+		p("Mixed sizes", `w:line="240" w:lineRule="auto"`, "Arial", big) +
+		p("Times New Roman", `w:line="240" w:lineRule="auto"`, "Times New Roman", "") +
+		p("Courier New", `w:line="240" w:lineRule="auto"`, "Courier New", "") +
+		`<w:p><w:pPr><w:spacing w:before="0" w:after="120"/></w:pPr></w:p>` +
+		p("After an empty paragraph", `w:line="240" w:lineRule="auto"`, "Arial", "")
+	return New().SetDocument(docOpen + body + docClose).Bytes()
 }
 
 const docOpen = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -176,10 +213,12 @@ func styledDocx() []byte {
 func multipageDocx() []byte {
 	var b strings.Builder
 	b.WriteString(docOpen)
-	// Enough body text to spill onto a second Letter page under the CSS engine
-	// (aim for ~1.5–2 pages), so the pagination/parallel path stays exercised.
+	// Enough body text to spill onto a second Letter page (aim for ~1.5 pages), so
+	// the pagination/parallel path stays exercised. 60 paragraphs: at Word's
+	// single-line height for the 11pt default (12.65pt) the earlier 40 fit on one
+	// page.
 	line := "The quick brown fox jumps over the lazy dog. "
-	for i := 0; i < 40; i++ {
+	for i := 0; i < 60; i++ {
 		b.WriteString(para("", "", strings.Repeat(line, 2)))
 	}
 	b.WriteString(docClose)
