@@ -21,7 +21,8 @@
 //   - a Style with an empty Type is a paragraph style.
 //
 // The modeled vocabulary: paragraphs (style/justify/spacing/indent/borders/
-// tabs/frames/drop caps/page breaks/numbering), runs (bold/italic/underline/
+// tab stops with leaders/frames/drop caps/page breaks/numbering), the default
+// tab stop (the one modeled setting, written as word/settings.xml), runs (bold/italic/underline/
 // strike/size/color/family/highlight/shading/caps/vertAlign/character style),
 // hyperlinks, inline and anchored drawings (extent, wrap, alignment, alt
 // text), tables (grid, spans, vertical merges, borders with style names,

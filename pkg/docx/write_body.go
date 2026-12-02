@@ -351,7 +351,11 @@ func (dw *docWriter) writePPrDepth(sb *strings.Builder, p ParagraphProps, withCh
 			if align == "" {
 				align = "left"
 			}
-			fmt.Fprintf(&b, `<w:tab w:val="%s" w:pos="%d"/>`, escXMLAttr.Replace(align), int(ts.PosTwips))
+			fmt.Fprintf(&b, `<w:tab w:val="%s"`, escXMLAttr.Replace(align))
+			if ts.Leader != "" {
+				b.WriteString(` w:leader="` + escXMLAttr.Replace(ts.Leader) + `"`)
+			}
+			fmt.Fprintf(&b, ` w:pos="%d"/>`, int(ts.PosTwips))
 		}
 		b.WriteString("</w:tabs>")
 	}

@@ -108,6 +108,12 @@ func parsePackage(ctx context.Context, pkg *pkgReader) (*Document, error) {
 		doc.Comments = cm
 	}
 
+	// Settings part: only w:defaultTabStop is read.
+	const settingsType = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings"
+	if data, ok := pkg.part(resolveByType(pkg, mainName, settingsType, "word/settings.xml")); ok {
+		doc.DefaultTabStop = parseDefaultTabStop(data)
+	}
+
 	// Preserve customXml parts verbatim so app-specific data survives a
 	// read-modify-write cycle (Document.ExtraParts).
 	doc.ExtraParts = pkg.partsWithPrefix("customXml/")
@@ -116,6 +122,26 @@ func parsePackage(ctx context.Context, pkg *pkgReader) (*Document, error) {
 	// so consumers (and the writer) see the URL without a rels lookup.
 	resolveHyperlinkTargets(doc)
 	return doc, nil
+}
+
+// parseDefaultTabStop reads w:defaultTabStop from word/settings.xml, 0 when it
+// is absent, malformed or not positive (Word then uses 720). Settings only tune
+// rendering, so a damaged part degrades to the default rather than failing the
+// open.
+func parseDefaultTabStop(data []byte) Twips {
+	dec := xml.NewDecoder(bytes.NewReader(data))
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return 0
+		}
+		if se, ok := tok.(xml.StartElement); ok && se.Name.Space == wNS && se.Name.Local == "defaultTabStop" {
+			if v, ok := wAttrInt(se, "val"); ok && v > 0 {
+				return Twips(v)
+			}
+			return 0
+		}
+	}
 }
 
 // resolveHyperlinkTargets fills Hyperlink.Target from the document rels for
@@ -992,6 +1018,7 @@ func applyTabs(props *ParagraphProps, dec *xml.Decoder) {
 				if a, ok := wAttr(t, "val"); ok {
 					ts.Align = a
 				}
+				ts.Leader, _ = wAttr(t, "leader")
 				props.TabStops = append(props.TabStops, ts)
 			}
 			_ = dec.Skip()

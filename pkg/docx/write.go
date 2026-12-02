@@ -183,6 +183,7 @@ const (
 	relTypeNumbering = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering"
 	relTypeFootnotes = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes"
 	relTypeEndnotes  = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/endnotes"
+	relTypeSettings  = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings"
 	relTypeComments  = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments"
 	relTypeHyperlink = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink"
 	relTypeImage     = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"
@@ -213,6 +214,9 @@ func (dw *docWriter) assemble(ctx context.Context) ([]wpart, error) {
 	}
 	if len(doc.Comments) > 0 {
 		dw.ensureRelOfType(relTypeComments, "word/comments.xml")
+	}
+	if doc.DefaultTabStop > 0 {
+		dw.ensureRelOfType(relTypeSettings, "word/settings.xml")
 	}
 	// customXml parts need a relationship for Word to retain them.
 	for _, name := range sortedKeys(doc.ExtraParts) {
@@ -272,6 +276,9 @@ func (dw *docWriter) assemble(ctx context.Context) ([]wpart, error) {
 			return nil, err
 		}
 		parts = append(parts, wpart{"word/comments.xml", p})
+	}
+	if doc.DefaultTabStop > 0 {
+		parts = append(parts, wpart{"word/settings.xml", []byte(settingsXML(doc.DefaultTabStop))})
 	}
 	if err := cancelled(ctx); err != nil {
 		return nil, err
@@ -395,6 +402,14 @@ func relativeToWord(target string) string {
 	return "../" + path.Clean(target)
 }
 
+// settingsXML renders word/settings.xml carrying the one modeled setting,
+// w:defaultTabStop. It is written only when the document sets it.
+func settingsXML(defaultTab Twips) string {
+	return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\n" +
+		`<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">` +
+		fmt.Sprintf(`<w:defaultTabStop w:val="%d"/>`, int(defaultTab)) + `</w:settings>` + "\n"
+}
+
 // contentTypesXML declares the part content types: defaults for rels/xml and
 // each media extension, plus overrides for every WordprocessingML part.
 func (dw *docWriter) contentTypesXML(headers, footers []hfPart) string {
@@ -436,6 +451,9 @@ func (dw *docWriter) contentTypesXML(headers, footers []hfPart) string {
 	}
 	if len(doc.Comments) > 0 {
 		over("word/comments.xml", ctPrefix+"comments+xml")
+	}
+	if doc.DefaultTabStop > 0 {
+		over("word/settings.xml", ctPrefix+"settings+xml")
 	}
 	for _, hp := range headers {
 		over(hp.name, ctPrefix+"header+xml")

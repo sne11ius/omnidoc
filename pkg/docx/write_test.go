@@ -371,6 +371,17 @@ var modelCore = []modelFixture{
 			},
 		}
 	}},
+	{"tab-stops", func() *Document {
+		return &Document{
+			DefaultTabStop: 567,
+			Body: []Block{paraOf(ParagraphProps{TabStops: []TabStop{
+				{PosTwips: 1440, Align: "left"},
+				{PosTwips: 4680, Align: "center", Leader: "hyphen"},
+				{PosTwips: 9360, Align: "right", Leader: "dot"},
+				{PosTwips: 720, Align: "clear"},
+			}}, textRun("a\tb\tc\td", RunProps{}))},
+		}
+	}},
 	{"extra-parts", func() *Document {
 		return &Document{
 			ExtraParts: map[string][]byte{
