@@ -75,6 +75,10 @@ func (dw *docWriter) writeParaChildren(sb *strings.Builder, children []ParaChild
 			fmt.Fprintf(sb, `<w:commentRangeStart w:id="%d"/>`, ch.CommentStart.ID)
 		case ch.CommentEnd != nil:
 			fmt.Fprintf(sb, `<w:commentRangeEnd w:id="%d"/>`, ch.CommentEnd.ID)
+		case ch.BookmarkStart != nil:
+			fmt.Fprintf(sb, `<w:bookmarkStart w:id="%d" w:name="%s"/>`, ch.BookmarkStart.ID, escXMLAttr.Replace(ch.BookmarkStart.Name))
+		case ch.BookmarkEnd != nil:
+			fmt.Fprintf(sb, `<w:bookmarkEnd w:id="%d"/>`, ch.BookmarkEnd.ID)
 		}
 	}
 	return nil

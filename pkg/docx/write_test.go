@@ -229,6 +229,14 @@ var modelCore = []modelFixture{
 			)},
 		}
 	}},
+	{"bookmarks", func() *Document {
+		return &Document{Body: []Block{paraOf(ParagraphProps{},
+			ParaChild{BookmarkStart: &BookmarkMark{ID: 0, Name: "_Toc1"}},
+			textRun("Anhang A.5", RunProps{}),
+			ParaChild{BookmarkEnd: &BookmarkMark{ID: 0}},
+			ParaChild{Hyperlink: &Hyperlink{Anchor: "_Toc1", Runs: []Run{{Text: "see A.5"}}}},
+		)}}
+	}},
 	{"notes", func() *Document {
 		fn := NewNotes()
 		fn.Add(2, []Block{paraOf(ParagraphProps{}, textRun("the footnote", RunProps{}))})
