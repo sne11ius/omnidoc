@@ -195,8 +195,10 @@ func chooseBreak(glyphs []Glyph, idx int, availPt float64) (keepN int, dropBreak
 	space := lastSpaceBefore(glyphs, idx)
 	// An eager (break-all) opportunity ranks equally with a space, so take whichever
 	// sits later in the line. Scanning only when some glyph opts in keeps the common
-	// all-normal case to the original single lastSpaceBefore scan.
-	if eager := lastClusterBreakBefore(glyphs, idx); eager > space {
+	// all-normal case to the original single lastSpaceBefore scan. Word's punctuation
+	// opportunities (PunctBreaks) are ordinary ones too, consuming nothing.
+	eager := max(lastClusterBreakBefore(glyphs, idx), lastPunctBreakBefore(glyphs, idx))
+	if eager > space {
 		return eager, false, true
 	}
 	if space >= 0 {

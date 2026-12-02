@@ -116,6 +116,48 @@ var Core = []CoreFixture{
 		Pages: 1,
 		Build: modelSpecimenDocx,
 	},
+	{
+		Name: "narrow-cell",
+		Desc: "tokens wider than a 2 cm table column (JSON, a UUID, a URL, a host name, a " +
+			"long word) breaking at Word's punctuation opportunities, then between characters",
+		Pages: 1,
+		Build: narrowCellDocx,
+	},
+}
+
+// NarrowCellTokens are the cell texts of the narrow-cell fixture, one row each.
+var NarrowCellTokens = []string{
+	`{"newCheckout":true,"betaSearch":false,"variant":"b"}`,
+	`[{"key":"/app.js","value":{"etag":"W/\"5f-fixture\"","size":95}}]`,
+	"3f2b8c1e-9a4d-4e7b-b1c6-2d5e8f0a7c93",
+	"https://www.shop.example/kontakt?ref=newsletter",
+	"_hjSessionUser_3456789",
+	"Datenschutzgrundverordnung",
+}
+
+// NarrowCellRightPt is the right edge, in points, of the narrow-cell fixture's
+// column: the 1in left margin plus the 1134-twip (2 cm) grid column.
+const NarrowCellRightPt = 72 + 1134.0/20
+
+// narrowCellDocx is a fixed-layout one-column table 2 cm wide holding
+// NarrowCellTokens, which Word wraps inside the cell rather than letting overflow.
+func narrowCellDocx() []byte {
+	esc := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
+	var rows strings.Builder
+	for _, tok := range NarrowCellTokens {
+		rows.WriteString(tblCell(`<w:tcW w:w="1134" w:type="dxa"/>`+cellBorders("333333"),
+			`<w:p><w:pPr><w:spacing w:after="0"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>`+
+				`<w:sz w:val="16"/></w:rPr><w:t xml:space="preserve">`+esc.Replace(tok)+`</w:t></w:r></w:p>`))
+	}
+	var b strings.Builder
+	for _, cell := range strings.SplitAfter(rows.String(), "</w:tc>") {
+		if cell != "" {
+			b.WriteString("<w:tr>" + cell + "</w:tr>")
+		}
+	}
+	tbl := `<w:tbl><w:tblPr><w:tblW w:w="1134" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr>` +
+		`<w:tblGrid><w:gridCol w:w="1134"/></w:tblGrid>` + b.String() + `</w:tbl>`
+	return New().SetDocument(docOpen + tbl + docClose).Bytes()
 }
 
 const docOpen = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
