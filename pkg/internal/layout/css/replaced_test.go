@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/nathanstitt/omnidoc/pkg/internal/html"
+	"github.com/nathanstitt/omnidoc/pkg/internal/layout"
 	layoutfont "github.com/nathanstitt/omnidoc/pkg/internal/layout/font"
 	"github.com/nathanstitt/omnidoc/pkg/resource"
 )
@@ -506,5 +507,40 @@ func TestReplacedBothDimsExplicitNoRatioPreserve(t *testing.T) {
 	f := imgFragment(t, `<img src="img.png" width="200" height="100" style="max-width:80px">`, 800, pngLoader(t, 200, 100))
 	if f.W != 80 || f.H != 100 {
 		t.Errorf("size = %vx%v, want 80x100 (per-axis clamp; both dims explicit)", f.W, f.H)
+	}
+}
+
+// TestBrokenImagePaintsPlaceholder pins that an image whose load or decode
+// failed paints a visible placeholder in its content box instead of white: the
+// HTML default is a 1px silver frame (Chromium's broken-<img> border), a
+// frontend's BrokenFill fills the box instead, and an <img> with no src (which
+// represents nothing) stays blank.
+func TestBrokenImagePaintsPlaceholder(t *testing.T) {
+	silver := color.RGBA{0xC0, 0xC0, 0xC0, 0xff}
+	f := imgFragment(t, `<img src="missing.png" width="30" height="20">`, 800, resource.MapLoader{})
+	items := f.appendSelfContent(nil)
+	var frame []layout.RuleItem
+	for _, it := range items {
+		if it.Kind == layout.RuleKind && it.Rule.Color == silver {
+			frame = append(frame, it.Rule)
+		}
+	}
+	if len(frame) != 4 {
+		t.Fatalf("broken <img> painted %d silver strips, want a 4-sided frame: %+v", len(frame), items)
+	}
+	top := frame[0]
+	if top.XPt != f.Image.CX || top.YPt != f.Image.CY || top.WPt != 30 || top.HPt != 1 {
+		t.Errorf("top strip = %+v, want 30x1 at the content box origin", top)
+	}
+
+	f.Image.BrokenFill = color.RGBA{0xD0, 0xD0, 0xD0, 0xff}
+	items = f.appendSelfContent(nil)
+	if len(items) != 1 || items[0].Kind != layout.BackgroundKind || items[0].Rule.Color != f.Image.BrokenFill ||
+		items[0].Rule.WPt != 30 || items[0].Rule.HPt != 20 {
+		t.Errorf("BrokenFill placeholder = %+v, want one 30x20 fill in that colour", items)
+	}
+
+	if items := imgFragment(t, `<img width="40" height="20">`, 800, nil).appendSelfContent(nil); len(items) != 0 {
+		t.Errorf("an <img> with no src painted %+v, want nothing", items)
 	}
 }

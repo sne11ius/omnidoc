@@ -149,7 +149,16 @@ bullet's design rationale is in its PR:
   to twice a browser's. That now logs once per layout rather than diverging silently.
 - **Replaced content + images** (`pkg/internal/layout/css/image.go`+`replaced.go`): `<img>` decodes through
   the stdlib for PNG/JPEG/GIF, `pkg/heif` for HEIC, and `pkg/internal/webp` for WebP, then goes through CSS
-  replaced-sizing and paints via `DrawImage`, honoring `object-fit`/`object-position`.
+  replaced-sizing and paints via `DrawImage`, honoring `object-fit`/`object-position`. An image whose
+  load or decode fails keeps its box and paints a visible placeholder there, so a missing picture
+  does not read as deliberate white space: HTML draws Chromium's broken-`<img>` frame (1px solid
+  `silver`; the broken-image icon and the alt text are not drawn), and an `<img>` with no `src`, which
+  represents nothing, stays blank. A broken image with no size of its own has no box and draws
+  nothing. The failure is logged through `WithLogf` (`load image`/`decode image`). The frontend can
+  choose a fill instead (`ReplacedContent.BrokenFill`): DOCX paints a picture whose part is missing
+  or undecodable flat `#D0D0D0` at the picture's extent, the placeholder a Word-compatible renderer
+  shows (`docx-broken-image` golden). DOCX's open path passes no logger today, so there the
+  placeholder is the only signal. An SVG that fails to parse still reserves its box blank.
 - **Floats + clear** (`pkg/internal/layout/css/floats.go`): a per-BFC float context, narrowing and wrapping,
   `clear`, and a paint layer of its own. Only floats narrow a line box: a block that negative margins
   pull past its BFC root's content box (into a padding or a page margin) lays its lines across its
