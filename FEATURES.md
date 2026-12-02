@@ -147,7 +147,9 @@ bullet's design rationale is in its PR:
   the stdlib for PNG/JPEG/GIF, `pkg/heif` for HEIC, and `pkg/internal/webp` for WebP, then goes through CSS
   replaced-sizing and paints via `DrawImage`, honoring `object-fit`/`object-position`.
 - **Floats + clear** (`pkg/internal/layout/css/floats.go`): a per-BFC float context, narrowing and wrapping,
-  `clear`, and a paint layer of its own.
+  `clear`, and a paint layer of its own. Only floats narrow a line box: a block that negative margins
+  pull past its BFC root's content box (into a padding or a page margin) lays its lines across its
+  own content box, as browsers do.
 - **Positioning** (`pkg/internal/layout/css/positioning.go`): relative, as a paint-time offset;
   absolute/fixed, out-of-flow and resolved in two passes against the containing block; and stacking
   contexts. **Degrades honestly:** `position: relative` on a NON-REPLACED INLINE box moves nothing —
