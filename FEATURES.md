@@ -852,6 +852,30 @@ bullet's design rationale is in its PR:
   the room between its distance and the top margin grows down and starts the body below it; a tall
   footer grows up and ends the body above it (the running box is measured first and the page margin
   widened). `header-footer` golden, plus the `header-footer-tall` fixture, both position-asserted.
+- **Paragraph borders and shading** (`pkg/internal/cssbox/frame.go`, `docx-paragraph-frames`
+  golden): `w:pBdr` (top, left, bottom, right, `between`, with `w:sz`, `w:space`, colour and
+  `auto`) and `w:shd` paint from direct formatting, the `basedOn` chain, and `docDefaults`. Borders
+  cascade per edge, so a derived style can change one edge and `w:val="nil"` removes an inherited
+  one; an explicit clear/`auto` shading removes an inherited fill. Word's geometry holds: the text
+  stays at its indents, each border sits `w:space` outside it (a left bar can hang into the page
+  margin), the fill covers the text area out to the borders, and space before/after stays outside.
+  Consecutive paragraphs with identical borders and indents form one border group, drawn as ONE
+  box (top border once, bottom once, `between` above each later paragraph, the space between them
+  inside the box and filled with the upper paragraph's shading); shading alone does not group, so
+  the space after a shaded paragraph without borders stays white. Each group lowers to one wrapper
+  box, because separate paragraph boxes meet at fractional y and leave an antialiasing seam across
+  the bar and fill; where shading differs inside a group, each paragraph fills its own area. `w:shd`
+  patterns resolve to the colour Word paints (`solid`, `pctN` mixes, `auto` pattern colour black,
+  an `auto` fill as white paper) for paragraphs, runs, cells, and tables alike. `single`/`thick`,
+  `double` (Word's `w:sz` is one line, so the CSS width is three times it), `dotted`, `dashed`,
+  `dashSmallGap`, `inset`, and `outset` map exactly; an absent or `auto` border colour is black,
+  which also fixed table and cell borders that used to paint transparent. **Degradations, logged
+  through `WithLogf`** (which DOCX now honours, for the cascade, lowering, and layout): the `bar`
+  border is not drawn; dot-dash, wave, triple, thin-thick, 3-D, and art borders draw as the nearest
+  CSS style; stripe and cross shading paint as their average colour. A numbered paragraph carries
+  its borders and shading itself and does not join a group. A group split by a page break is
+  sliced (no bottom edge at the page foot, no top edge on the next page) where Word closes and
+  reopens the box (BACKLOG M12).
 
 **HTML/DOCX → PDF writer** (`pkg/internal/pdfwrite`, `WritePDF`):
 

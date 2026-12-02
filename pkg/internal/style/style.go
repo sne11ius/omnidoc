@@ -65,6 +65,9 @@ func NewResolver(d *docx.Document, logf func(string, ...any)) *Resolver {
 	return r
 }
 
+// Logf reports a degradation through the logger the Resolver was built with.
+func (r *Resolver) Logf(format string, args ...any) { r.logf(format, args...) }
+
 // resolveStyleRun merges a style's run properties down its basedOn chain
 // (parent first, child overrides). visited guards against basedOn cycles: a
 // styleId already on the path is skipped and logged.
@@ -157,6 +160,16 @@ type EffectiveParagraph struct {
 	// paragraph's direct formatting.
 	OutlineLvl    int
 	HasOutlineLvl bool
+	// Borders are the paragraph borders (w:pBdr) merged edge by edge down the
+	// cascade; a zero-value edge is unset.
+	Borders docx.BoxBorders
+	// Shading is the paragraph's shading (w:shd) as the one colour to paint;
+	// HasShading is false when nothing is painted.
+	Shading    color.RGBA
+	HasShading bool
+	// ShadingExact is false when Shading averages a stripe or cross pattern
+	// (see docx.Shading.Effective).
+	ShadingExact bool
 }
 
 // EffectiveRun resolves a run's character formatting: docDefaults → paragraph
@@ -204,10 +217,7 @@ func (r *Resolver) EffectiveRun(p docx.ParagraphProps, run docx.RunProps) Effect
 		eff.Highlight = merged.Highlight
 		eff.HasHighlight = true
 	}
-	if merged.Shd.HasFill {
-		eff.Shd = merged.Shd.Fill
-		eff.HasShd = true
-	}
+	eff.Shd, eff.HasShd, _ = merged.Shd.Effective()
 	if merged.HasCaps {
 		eff.Caps = merged.Caps
 	}
@@ -237,6 +247,13 @@ func (r *Resolver) EffectiveParagraph(p docx.ParagraphProps) EffectiveParagraph 
 		DefaultTabPt:    36,
 		OutlineLvl:      merged.OutlineLvl,
 		HasOutlineLvl:   merged.HasOutlineLvl,
+		ShadingExact:    true,
+	}
+	if merged.Borders != nil {
+		eff.Borders = *merged.Borders
+	}
+	if merged.Shading != nil {
+		eff.Shading, eff.HasShading, eff.ShadingExact = merged.Shading.Effective()
 	}
 	if r.defaultTab > 0 {
 		eff.DefaultTabPt = r.defaultTab.Points()
@@ -311,7 +328,7 @@ func mergeRun(base, over docx.RunProps) docx.RunProps {
 	if over.HasHighlight {
 		out.Highlight, out.HasHighlight = over.Highlight, true
 	}
-	if over.Shd.HasFill {
+	if over.Shd != (docx.Shading{}) {
 		out.Shd = over.Shd
 	}
 	if over.HasCaps {
@@ -359,7 +376,10 @@ func mergePara(base, over docx.ParagraphProps) docx.ParagraphProps {
 		out.OutlineLvl, out.HasOutlineLvl = over.OutlineLvl, true
 	}
 	if over.Borders != nil {
-		out.Borders = over.Borders
+		out.Borders = mergeBorders(base.Borders, *over.Borders)
+	}
+	if over.Shading != nil {
+		out.Shading = over.Shading
 	}
 	out.TabStops = mergeTabStops(base.TabStops, over.TabStops)
 	return out
@@ -390,4 +410,23 @@ func mergeTabStops(base, over []docx.TabStop) []docx.TabStop {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].PosTwips < out[j].PosTwips })
 	return out
+}
+
+// mergeBorders overlays over's set edges onto base. Word cascades w:pBdr per
+// edge, not as a whole: a paragraph that adds a bottom rule keeps its style's
+// box, and removing an inherited edge takes an explicit val="nil".
+func mergeBorders(base *docx.BoxBorders, over docx.BoxBorders) *docx.BoxBorders {
+	var out docx.BoxBorders
+	if base != nil {
+		out = *base
+	}
+	for _, e := range []struct{ dst, src *docx.Border }{
+		{&out.Top, &over.Top}, {&out.Left, &over.Left}, {&out.Bottom, &over.Bottom},
+		{&out.Right, &over.Right}, {&out.Between, &over.Between}, {&out.Bar, &over.Bar},
+	} {
+		if *e.src != (docx.Border{}) {
+			*e.dst = *e.src
+		}
+	}
+	return &out
 }

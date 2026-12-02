@@ -119,6 +119,11 @@ func lowerListParagraph(p *docx.Paragraph, r *style.Resolver, num *docx.Numberin
 		marker := runTextBox(mt, er, first.Style)
 		first.Children = append([]*lcssbox.Box{marker}, first.Children...)
 	}
+	// A list item carries its own borders and shading: wrapping it would break
+	// the list structure, so items are not joined into border groups.
+	if eff := r.EffectiveParagraph(p.Props); decorated(eff) {
+		decorate(&first.Style, eff, r.Logf)
+	}
 	return blocks
 }
 
