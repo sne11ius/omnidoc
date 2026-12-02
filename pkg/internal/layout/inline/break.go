@@ -184,7 +184,8 @@ func BreakNextWrap(glyphs []Glyph, widthPt float64, wrap bool) (line, rest []Gly
 //     position alone: whichever is later wins, because greedy first-fit takes the last
 //     opportunity that still fits. This is what makes break-all chop a word that would
 //     have fitted on the following line.
-//  2. Otherwise a space wins outright — normal breaking is always preferred.
+//  2. Otherwise a space, or a break after a hyphen (UAX #14 HY/BA), wins outright —
+//     normal breaking is always preferred; between the two, the later one.
 //  3. Only when there is NO space to break at does `overflow-wrap: break-word`/`anywhere`
 //     apply, and even then only if the overflowing word could not fit on a line of its
 //     own. That second condition is the "last resort" clause: a word narrower than the
@@ -193,6 +194,15 @@ func BreakNextWrap(glyphs []Glyph, widthPt float64, wrap bool) (line, rest []Gly
 //     is against the word's width, not the line's.
 func chooseBreak(glyphs []Glyph, idx int, availPt float64) (keepN int, dropBreaker bool, ok bool) {
 	space := lastSpaceBefore(glyphs, idx)
+	// A break after a hyphen (UAX #14 HY/BA, see hyphenbreak.go) is an ordinary
+	// opportunity too, so the later of it and the space wins. It keeps the hyphen on
+	// this line, so nothing is dropped.
+	if hy := lastHyphenBreakBefore(glyphs, idx, space); hy > space {
+		if eager := lastClusterBreakBefore(glyphs, idx); eager > hy {
+			return eager, false, true
+		}
+		return hy, false, true
+	}
 	// An eager (break-all) opportunity ranks equally with a space, so take whichever
 	// sits later in the line. Scanning only when some glyph opts in keeps the common
 	// all-normal case to the original single lastSpaceBefore scan.
