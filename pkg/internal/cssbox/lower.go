@@ -180,7 +180,29 @@ func lowerParagraph(p *docx.Paragraph, r *style.Resolver, rels map[string]docx.R
 	// continues it in a second block, and Word's bookmark for a heading points at
 	// the paragraph's start, not at each piece.
 	cur.OutlineLvl = outlineLevel(eff, p.Props.StyleID)
+	// Bookmark names wait here for the next text or image box, which is where
+	// the bookmark starts on the page. Names seen before any content belong to
+	// the block itself, whose top-left is the same spot; names with nothing
+	// after them fall back to the block they ended in.
+	var bookmarks []string
+	addContent := func(box *lcssbox.Box) {
+		if len(bookmarks) > 0 {
+			if len(cur.Children) == 0 {
+				cur.IDs = append(cur.IDs, bookmarks...)
+			} else {
+				box.IDs = bookmarks
+			}
+			bookmarks = nil
+		}
+		cur.Children = append(cur.Children, box)
+	}
 	for _, child := range effectiveContent(p.Content) {
+		if child.BookmarkStart != nil {
+			if child.BookmarkStart.Name != "" {
+				bookmarks = append(bookmarks, child.BookmarkStart.Name)
+			}
+			continue
+		}
 		if child.Hyperlink != nil {
 			href := hyperlinkURL(child.Hyperlink, rels)
 			for _, run := range child.Hyperlink.Runs {
@@ -188,7 +210,7 @@ func lowerParagraph(p *docx.Paragraph, r *style.Resolver, rels map[string]docx.R
 					continue
 				}
 				er := r.EffectiveRun(p.Props, run.Props)
-				cur.Children = append(cur.Children, linkTextBox(run.Text, er, cur.Style, href))
+				addContent(linkTextBox(run.Text, er, cur.Style, href, child.Hyperlink.Anchor))
 			}
 			continue
 		}
@@ -204,7 +226,7 @@ func lowerParagraph(p *docx.Paragraph, r *style.Resolver, rels map[string]docx.R
 				floats = append(floats, fb)
 				continue
 			}
-			cur.Children = append(cur.Children, drawingBox(child.Drawing, cur.Style))
+			addContent(drawingBox(child.Drawing, cur.Style))
 			continue
 		}
 		if child.Run == nil {
@@ -213,14 +235,14 @@ func lowerParagraph(p *docx.Paragraph, r *style.Resolver, rels map[string]docx.R
 		run := *child.Run
 		if run.FootnoteRef > 0 {
 			er := r.EffectiveRun(p.Props, run.Props)
-			cur.Children = append(cur.Children, footnoteMarker(run.FootnoteRef, er, cur.Style))
+			addContent(footnoteMarker(run.FootnoteRef, er, cur.Style))
 			continue
 		}
 		if run.EndnoteRef > 0 {
 			// Endnote references render exactly like footnote markers (the note
 			// body lives at document end; the in-text marker is the same shape).
 			er := r.EffectiveRun(p.Props, run.Props)
-			cur.Children = append(cur.Children, footnoteMarker(run.EndnoteRef, er, cur.Style))
+			addContent(footnoteMarker(run.EndnoteRef, er, cur.Style))
 			continue
 		}
 		switch run.Break {
@@ -237,7 +259,11 @@ func lowerParagraph(p *docx.Paragraph, r *style.Resolver, rels map[string]docx.R
 			continue
 		}
 		er := r.EffectiveRun(p.Props, run.Props)
-		cur.Children = append(cur.Children, runTextBox(run.Text, er, cur.Style))
+		addContent(runTextBox(run.Text, er, cur.Style))
+	}
+	if len(bookmarks) > 0 {
+		cur.IDs = append(cur.IDs, bookmarks...)
+		bookmarks = nil
 	}
 	blocks = append(blocks, cur)
 	return append(floats, blocks...)
@@ -382,14 +408,16 @@ func footnoteMarker(id int, er style.EffectiveRun, para gcss.ComputedStyle) *lcs
 // linkTextBox lowers a hyperlink run's text into an inline box styled as a link:
 // the run's own formatting, overlaid with link blue + underline (the HTML a:link
 // UA default). href is the resolved target URL (may be "" for an internal anchor or
-// an unresolvable rel); it is carried as SemTag "a" + Href for the conversion path and
-// ignored by the visual backends.
-func linkTextBox(text string, er style.EffectiveRun, para gcss.ComputedStyle, href string) *lcssbox.Box {
+// an unresolvable rel); it is carried as SemTag "a" + Href for the conversion path.
+// anchor is the w:anchor bookmark name, carried as LinkDest for the PDF writer's
+// link annotations (with an href too, it is the URL's fragment).
+func linkTextBox(text string, er style.EffectiveRun, para gcss.ComputedStyle, href, anchor string) *lcssbox.Box {
 	box := runTextBox(text, er, para)
 	box.Style.Color = color.RGBA{R: 0x00, G: 0x00, B: 0xEE, A: 0xFF}
 	box.Style.TextDecorationLine = "underline"
 	box.SemTag = "a"
 	box.Href = href
+	box.LinkDest = anchor
 	return box
 }
 

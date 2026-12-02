@@ -245,6 +245,20 @@ type Box struct {
 	// attribute; DOCX resolves the hyperlink relationship id through the document's
 	// rels.
 	Href string
+
+	// Navigation facts for backends that make a document navigable (the PDF
+	// writer's link annotations). Like OutlineLvl, layout ignores them.
+
+	// IDs are the destination names that point at this box: an HTML element's
+	// id (and an <a>'s legacy name), or the DOCX bookmarks that start at this
+	// box. An in-document link (Href "#name", LinkDest) jumps to the box that
+	// carries its name.
+	IDs []string
+	// LinkDest is the in-document destination of a DOCX hyperlink (its w:anchor
+	// bookmark name), "" otherwise. It is separate from Href because Href is the
+	// conversion path's URL and a bookmark name is not one; an HTML link to
+	// "#name" keeps the fragment in Href, where it already is.
+	LinkDest string
 }
 
 // MarkerContent is a list item's resolved marker. Text is the already-formatted
