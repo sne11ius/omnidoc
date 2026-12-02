@@ -849,6 +849,43 @@ bullet's design rationale is in its PR:
   resource. Fully-opaque, Normal-blend output is unchanged byte-for-byte — no resource and no `gs`
   operator are emitted.
 
+- **Document outline (PDF bookmarks)**: every heading becomes an `/Outlines` entry, nested by
+  level and opening at the heading's top-left corner (`/XYZ left top null`, so the reader's zoom is
+  kept). HTML takes `h1`–`h6`; DOCX takes `w:outlineLvl`, resolved through the style chain and then
+  direct formatting (so a custom-named style with an outline level counts, and a direct level 9
+  demotes a Heading paragraph to body text), falling back to a `HeadingN` style id when no level is
+  set anywhere. A skipped level nests under the nearest shallower heading. Titles are the heading's
+  text with whitespace collapsed (a numbered DOCX heading keeps its number) and go out as
+  PDFDocEncoding when plain ASCII, UTF-16BE otherwise; `/Info /Title` uses the same encoding.
+  Entries are in source order although floats and positioned boxes paint in their own layers, a
+  heading split across pages yields one entry, and a heading inside a running header or margin box
+  is not an entry (it repeats on every page). All items are written open. The position travels as
+  a `layout.AnchorKind` item, so relative offsets, CSS transforms, and pdfwrite's band slicing move
+  it like a glyph; drawing backends ignore it (`paint.Navigator` is an optional Device capability).
+  A document without headings is byte-identical to before.
+
+- **Link annotations**: every hyperlink becomes a `/Link` annotation over the text it covers, one
+  per line (or page) piece when it wraps, so a viewer's hit area follows the text like a browser's;
+  the rectangle spans the content area (ascent + descent) from the first to the last visible glyph,
+  an image or inline-block inside a link covers its box, and a block-level `<a>` its border box.
+  External targets (`<a href>`, DOCX `w:hyperlink r:id` to an external relationship, plus its
+  `w:anchor` as fragment) become `/URI` actions, 7-bit ASCII with non-ASCII bytes and spaces
+  percent-encoded. Only `http`, `https`, `mailto`, `tel` and `ftp` are written; any other scheme
+  (`javascript:`, `data:`, `file:` …, read the way a browser reads it, so `java\tscript:` is
+  caught) and a relative link (there is no base URL to resolve it against) are dropped with a log
+  line per target. In-document targets (`href="#id"`, DOCX `w:anchor`) become explicit `/Dest`
+  arrays to the target's page and position: an element `id` (or an `<a name>`) at its border box,
+  or for an inline element the top of its line; a DOCX `w:bookmarkStart` where its text starts.
+  A fragment resolves as written, then percent-decoded; `#`/`#top`/Word's `_top` without such an
+  element open the first page; a name defined twice resolves to its first appearance; a name no
+  element carries drops the link with a log line. Known limits, stated rather than hidden: a link
+  under a rotating CSS transform gets its bounding box (no `/QuadPoints`); a name on an empty
+  inline element at the very end of a paragraph is placed at the start of the paragraph's last
+  run; links and ids inside a vertical writing-mode line are not navigable (logged); bookmarks
+  between paragraphs (body- or table-level `w:bookmarkStart`) are not read, so a link to one is
+  dropped (logged); and destinations are not exported as a `/Dests` name tree, so another document
+  cannot open `file.pdf#name`. A document without links is byte-identical to before.
+
 **Any → SVG writer** (`pkg/internal/svgwrite`, `WriteSVG`, CLI `convert <in> <out>.svg`):
 
 - A third `render.Device` that serializes paint operations to SVG markup. It works for **every**

@@ -389,15 +389,28 @@ var semTags = map[string]string{
 }
 
 // applySemantics records the conversion-path annotations (SemTag/HeadingLvl/Href) on b
-// from its source element e. These fields are ignored by layout; they only feed the
-// markdown/text export walker. A heading h1..h6 sets both SemTag and HeadingLvl; an <a>
+// from its source element e, and the navigation facts (OutlineLvl, IDs) the PDF writer
+// reads. These fields are ignored by layout; the annotations feed the markdown/text
+// export walker. A heading h1..h6 sets both SemTag and HeadingLvl; an <a>
 // with an href sets SemTag "a" and Href. Everything else falls through the semTags map
 // (or stays unannotated), leaving the box byte-identical for the render backends.
 func applySemantics(b *cssbox.Box, e *html.Element) {
 	tag := e.Tag()
+	// Destination names. HTML's "indicated part" of a document is the element
+	// whose id matches the fragment, else an <a> whose name does. An empty value
+	// names nothing.
+	if id, ok := e.Attr("id"); ok && id != "" {
+		b.IDs = append(b.IDs, id)
+	}
+	if tag == "a" {
+		if name, ok := e.Attr("name"); ok && name != "" {
+			b.IDs = append(b.IDs, name)
+		}
+	}
 	if len(tag) == 2 && tag[0] == 'h' && tag[1] >= '1' && tag[1] <= '6' {
 		b.SemTag = tag
 		b.HeadingLvl = int(tag[1] - '0')
+		b.OutlineLvl = b.HeadingLvl
 		return
 	}
 	if role, ok := semTags[tag]; ok {

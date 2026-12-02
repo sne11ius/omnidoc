@@ -53,7 +53,20 @@ func (e *Engine) layoutInline(ctx context.Context, b *cssbox.Box, contentW, cont
 	// generalize. Splitting here rather than threading an axis flag through the loop is
 	// what keeps every horizontal document byte-identical.
 	if wm := b.Style.WritingMode; wm == "vertical-rl" || wm == "vertical-lr" {
+		if hasNav(glyphs) {
+			e.warnOnce("css-writing-mode-vertical-nav",
+				"css layout: links and ids inside a vertical writing-mode line are not clickable or targetable")
+		}
 		return e.layoutInlineVertical(b, glyphs, contentW, contentTopY, contentX, bandOriginY, fc)
+	}
+
+	// placed records each run (by its shared Nav) whose destination names have
+	// been given a position, so a run broken over lines is anchored once. It stays
+	// nil — and the nav bookkeeping below never runs — for a paragraph without
+	// links or ids.
+	var placed map[*inline.Nav]bool
+	if hasNav(glyphs) {
+		placed = map[*inline.Nav]bool{}
 	}
 
 	align := effectiveTextAlign(b)
@@ -227,9 +240,15 @@ func (e *Engine) layoutInline(ctx context.Context, b *cssbox.Box, contentW, cont
 		p := inline.Place(align, startX, avail-lineIndent, line.WidthPt, spaceCount, isLast)
 
 		var emitted []GlyphFragment
+		var marks lineNavMarks
 		x := p.StartX
 		for gi := range line.Glyphs {
 			g := &line.Glyphs[gi]
+			if g.Nav != nil {
+				marks.add(g, x, ascentOfLine(line), placed)
+			} else {
+				marks.end()
+			}
 			switch {
 			case g.Tab && g.Leader != 0 && x-p.StartX+g.Advance <= avail-lineIndent+tabEpsilon:
 				// A leader fills a gap that ends on the line; a tab whose stop lies past
@@ -271,8 +290,12 @@ func (e *Engine) layoutInline(ctx context.Context, b *cssbox.Box, contentW, cont
 			}
 		}
 
-		lines = append(lines, LineFragment{BaselineY: baselineY, Glyphs: emitted})
+		marks.end()
+		lines = append(lines, LineFragment{BaselineY: baselineY, Glyphs: emitted, Nav: marks.marks})
 		penY += lh
+	}
+	if placed != nil {
+		placeUnplacedAnchors(lines, glyphs, placed)
 	}
 
 	return lines, penY - contentTopY, atomics
@@ -507,19 +530,29 @@ func (e *Engine) lineHeightGuess(b *cssbox.Box) float64 {
 // auto widths against. It recurses into inline element boxes (whose text leaves
 // already carry the correct cascaded style) and never panics on an unexpected box.
 func (e *Engine) gatherInlineRuns(ctx context.Context, b *cssbox.Box, contentW float64, runs *[]inline.Run, atomics *[]*Fragment) {
-	e.gatherInlineRunsIn(ctx, b, contentW, runs, atomics, nil)
+	var nav navGather
+	e.gatherInlineRunsIn(ctx, b, contentW, runs, atomics, nil, &nav)
+	nav.flush(*runs)
 }
 
 // gatherInlineRunsIn is gatherInlineRuns carrying the innermost decorated inline box
 // down the recursion. box is nil at the top and for undecorated ancestors, so an
 // ordinary paragraph produces exactly the runs it always did.
-func (e *Engine) gatherInlineRunsIn(ctx context.Context, b *cssbox.Box, contentW float64, runs *[]inline.Run, atomics *[]*Fragment, box *inline.InlineBoxStyle) {
+func (e *Engine) gatherInlineRunsIn(ctx context.Context, b *cssbox.Box, contentW float64, runs *[]inline.Run, atomics *[]*Fragment, box *inline.InlineBoxStyle, nav *navGather) {
 	for _, child := range b.Children {
 		switch {
 		case child.Kind == cssbox.BoxText:
 			// A text box carries the parent's inherited font/color/size; only those
 			// fields are meaningful (see makeTextBox) — never its box-level fields.
+			// Its navigation facts are its own, though: a DOCX link run carries its
+			// target and a bookmark its name on the text box itself.
+			nav.names = append(nav.names, child.IDs...)
+			link := nav.link
+			if l := boxLink(child); l != nil {
+				link = l
+			}
 			*runs = append(*runs, inline.Run{
+				Nav:             nav.take(link),
 				Text:            applyTextTransform(child.Text, child.Style.TextTransform),
 				Family:          child.Style.FontFamily,
 				Bold:            child.Style.Bold,
@@ -544,7 +577,9 @@ func (e *Engine) gatherInlineRunsIn(ctx context.Context, b *cssbox.Box, contentW
 			w, h := e.replacedUsedSize(ctx, child, contentW)
 			frag := e.replacedFragment(ctx, child, w, h, 0, 0, contentW)
 			*atomics = append(*atomics, frag)
-			*runs = append(*runs, atomicRunFor(child, frag, contentW))
+			run := atomicRunFor(child, frag, contentW)
+			run.Nav = nav.take(nav.link)
+			*runs = append(*runs, run)
 		case child.Display == cssbox.DisplayInlineBlock || child.Display == cssbox.DisplayInlineFlex || child.Display == cssbox.DisplayInlineGrid:
 			// An inline-block, inline-flex, or inline-grid establishes a new BFC; lay it
 			// out as a block at its resolved width and carry its border box as an atomic
@@ -577,7 +612,9 @@ func (e *Engine) gatherInlineRunsIn(ctx context.Context, b *cssbox.Box, contentW
 			frag := res.frag
 			e.resolveAbsolute(ctx, atomPos, frag, atomCBWidth, 0)
 			*atomics = append(*atomics, frag)
-			*runs = append(*runs, atomicRunFor(child, frag, atomCBWidth))
+			run := atomicRunFor(child, frag, atomCBWidth)
+			run.Nav = nav.take(nav.link)
+			*runs = append(*runs, run)
 		case child.Kind == cssbox.BoxInline || child.Kind == cssbox.BoxAnonInline:
 			// Descend into the inline element box; its text leaves carry the correct
 			// cascaded font/color. The box's own background/border/padding are not on
@@ -590,18 +627,30 @@ func (e *Engine) gatherInlineRunsIn(ctx context.Context, b *cssbox.Box, contentW
 				inner = d
 			}
 			e.warnRelativeInline(child, contentW)
+			// The box's ids start where its content does; a link box makes its
+			// content (and its padding edges) a link, until the box closes.
+			nav.names = append(nav.names, child.IDs...)
+			outerLink := nav.link
+			if l := boxLink(child); l != nil {
+				nav.link = l
+			}
 			// A box with its own decoration brackets its content with edge runs, which
 			// is what reserves its horizontal padding+border in the line. A box that
 			// merely inherits the ancestor's identity (an undecorated <em> inside a
 			// decorated <span>) adds no edges — it is part of the span's run, not a
 			// separate box.
 			if inner != box && inner.Reserves() {
-				*runs = append(*runs, edgeRun(child, inner, inline.EdgeLead))
+				run := edgeRun(child, inner, inline.EdgeLead)
+				run.Nav = nav.take(nav.link)
+				*runs = append(*runs, run)
 			}
-			e.gatherInlineRunsIn(ctx, child, contentW, runs, atomics, inner)
+			e.gatherInlineRunsIn(ctx, child, contentW, runs, atomics, inner, nav)
 			if inner != box && inner.Reserves() {
-				*runs = append(*runs, edgeRun(child, inner, inline.EdgeTrail))
+				run := edgeRun(child, inner, inline.EdgeTrail)
+				run.Nav = nav.take(nav.link)
+				*runs = append(*runs, run)
 			}
+			nav.link = outerLink
 		default:
 			// A block-level child in an inline formatting context violates the box-gen
 			// invariant; skip it defensively rather than misplacing it.
@@ -1108,6 +1157,10 @@ func translateFragment(f *Fragment, dx, dy float64) {
 		f.Lines[li].BaselineY += dy
 		for gi := range f.Lines[li].Glyphs {
 			f.Lines[li].Glyphs[gi].X += dx
+		}
+		for ni := range f.Lines[li].Nav {
+			f.Lines[li].Nav[ni].X0 += dx
+			f.Lines[li].Nav[ni].X1 += dx
 		}
 	}
 	if f.Image != nil {

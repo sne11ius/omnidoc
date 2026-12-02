@@ -134,6 +134,21 @@ var Core = []CoreFixture{
 		Build: fidelityDocx,
 	},
 	{
+		Name: "outline",
+		Desc: "headings that make a document outline: Heading 1/2 styles carrying w:outlineLvl, " +
+			"a custom-named style with an outline level, a direct w:outlineLvl, a numbered heading, " +
+			"a Heading-styled paragraph demoted to body text, and a heading in the page header",
+		Pages: 2,
+		Build: outlineDocx,
+	},
+	{
+		Name: "links",
+		Desc: "internal hyperlinks (w:anchor) to bookmarks on a heading, inside a paragraph, and " +
+			"on the next page; an external hyperlink long enough to wrap; and a link to a missing bookmark",
+		Pages: 2,
+		Build: linksDocx,
+	},
+	{
 		Name: "model-specimen",
 		Desc: "a document CONSTRUCTED through the public pkg/docx model and serialized with " +
 			"docx.Bytes — the writer-first consumer path — sampling styles, emphasis, shading, " +
@@ -638,4 +653,83 @@ func runPropsDocx() []byte {
 		`</w:p>`
 	doc := docOpen + p + docClose
 	return New().SetDocument(doc).Bytes()
+}
+
+// outlineDocx exercises every source of a DOCX outline level. The header holds a
+// Heading 1 paragraph too: it repeats on every page and must not become a bookmark.
+func outlineDocx() []byte {
+	pPr := func(inner string) string { return "<w:pPr>" + inner + "</w:pPr>" }
+	p := func(props, text string) string {
+		return "<w:p>" + props + `<w:r><w:t xml:space="preserve">` + text + "</w:t></w:r></w:p>"
+	}
+	doc := docOpenR +
+		p(pPr(`<w:pStyle w:val="Heading1"/>`), "Einleitung") +
+		p("", "Body text under the first chapter.") +
+		p(pPr(`<w:pStyle w:val="Heading2"/>`), "Scope &amp; method") +
+		p(pPr(`<w:pStyle w:val="Kapitel"/>`), "A chapter in a custom style") +
+		p(pPr(`<w:pStyle w:val="Heading2"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>`), "A numbered section") +
+		p(pPr(`<w:outlineLvl w:val="2"/>`), "Direct level three") +
+		p(pPr(`<w:pStyle w:val="Heading2"/><w:outlineLvl w:val="9"/>`), "Styled like a heading, but body text") +
+		`<w:p><w:r><w:br w:type="page"/></w:r></w:p>` +
+		p(pPr(`<w:pStyle w:val="Heading1"/>`), "Anhang") +
+		p("", "The appendix starts on the second page.") +
+		docCloseHF
+	hdr := `<?xml version="1.0"?><w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">` +
+		p(pPr(`<w:pStyle w:val="Heading1"/>`), "Running header") + `</w:hdr>`
+	ftr := `<?xml version="1.0"?><w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">` +
+		p("", "Footer") + `</w:ftr>`
+	return New().SetDocument(doc).SetStyles(outlineStyles).SetNumbering(listNumbering).
+		AddPart("header1.xml", ctHeader, hdr).
+		AddPart("footer1.xml", ctFooter, ftr).
+		AddRel("rId10", relHeader, "header1.xml", "").
+		AddRel("rId11", relFooter, "footer1.xml", "").
+		Bytes()
+}
+
+// outlineStyles gives the Heading styles the w:outlineLvl Word writes for them,
+// and adds "Kapitel", a custom style whose only heading trait is its outline level.
+const outlineStyles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>
+  <w:style w:type="paragraph" w:styleId="Heading1">
+    <w:name w:val="heading 1"/><w:basedOn w:val="Normal"/>
+    <w:pPr><w:spacing w:before="240" w:after="120"/><w:outlineLvl w:val="0"/></w:pPr>
+    <w:rPr><w:b/><w:sz w:val="32"/></w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Heading2">
+    <w:name w:val="heading 2"/><w:basedOn w:val="Normal"/>
+    <w:pPr><w:spacing w:before="200" w:after="80"/><w:outlineLvl w:val="1"/></w:pPr>
+    <w:rPr><w:b/><w:sz w:val="26"/></w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Kapitel">
+    <w:name w:val="Kapitel"/><w:basedOn w:val="Normal"/>
+    <w:pPr><w:outlineLvl w:val="0"/></w:pPr>
+    <w:rPr><w:i/><w:sz w:val="28"/></w:rPr>
+  </w:style>
+</w:styles>`
+
+// linksDocx is the link-annotation fixture: every way a DOCX link is written —
+// an internal w:anchor to a bookmark (on a heading, in mid-paragraph, on a later
+// page), an external r:id link that wraps over two lines, and an anchor naming no
+// bookmark, which must render as plain link text with no annotation.
+func linksDocx() []byte {
+	r := func(text string) string { return `<w:r><w:t xml:space="preserve">` + text + "</w:t></w:r>" }
+	anchor := func(name, text string) string {
+		return `<w:hyperlink w:anchor="` + name + `">` + r(text) + "</w:hyperlink>"
+	}
+	mark := func(id, name string) string { return `<w:bookmarkStart w:id="` + id + `" w:name="` + name + `"/>` }
+	end := func(id string) string { return `<w:bookmarkEnd w:id="` + id + `"/>` }
+	doc := docOpenR +
+		`<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>` + mark("0", "_Toc1") + r("Ergebnis") + end("0") + `</w:p>` +
+		"<w:p>" + r("See ") + anchor("_Ref_A5", "Anhang A.5") + r(", the ") + anchor("satz", "marked sentence") +
+		r(" and ") + anchor("fehlt", "a missing bookmark") + r(".") + "</w:p>" +
+		"<w:p>" + r("Read the ") + `<w:hyperlink r:id="rId20">` + r("guidance published by the data protection authority, which is long enough to wrap onto a second line") + "</w:hyperlink>" + r(".") + "</w:p>" +
+		"<w:p>" + r("Some text before ") + mark("1", "satz") + r("the marked sentence") + end("1") + r(" in the middle of a paragraph.") + "</w:p>" +
+		`<w:p><w:r><w:br w:type="page"/></w:r></w:p>` +
+		`<w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr>` + mark("2", "_Ref_A5") + r("Anhang A.5") + end("2") + `</w:p>` +
+		"<w:p>" + r("Back to the ") + anchor("_Toc1", "result") + r(".") + "</w:p>" +
+		docClose
+	return New().SetDocument(doc).SetStyles(outlineStyles).
+		AddRel("rId20", relHyperlink, "https://www.bfdi.bund.de/DE/Home/home_node.html", "External").
+		Bytes()
 }

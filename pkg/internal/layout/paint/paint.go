@@ -239,7 +239,39 @@ func paintItem(dev render.Device, it *layout.Item, mat render.Matrix) {
 		paintVector(dev, &it.Vector, mat)
 	case layout.ShadowKind:
 		paintShadow(dev, &it.Shadow, mat)
+	case layout.AnchorKind:
+		if nav, ok := dev.(Navigator); ok && it.Anchor != nil {
+			x, y := mat.Apply(it.Anchor.XPt, it.Anchor.YPt)
+			nav.Anchor(*it.Anchor, x, y)
+		}
+	case layout.LinkKind:
+		if nav, ok := dev.(Navigator); ok && it.Link != nil {
+			l := it.Link
+			var quad [4]render.Point
+			for i, c := range [4][2]float64{{l.XPt, l.YPt}, {l.XPt + l.WPt, l.YPt}, {l.XPt + l.WPt, l.YPt + l.HPt}, {l.XPt, l.YPt + l.HPt}} {
+				quad[i].X, quad[i].Y = mat.Apply(c[0], c[1])
+			}
+			nav.Link(*l, quad)
+		}
 	}
+}
+
+// Navigator is the optional Device capability that receives the display list's
+// navigation items. A navigation point has no pixels, so it is not part of
+// render.Device: a backend that only draws (the rasterizer, the SVG writer) does
+// not implement this and never sees one, and its output is unchanged by them.
+// pdfwrite implements it to build the document outline and link annotations.
+//
+// The position arrives in DEVICE space, mapped through the same matrix as a glyph
+// at that spot — the page matrix composed with every enclosing CSS transform — so
+// the backend needs no knowledge of the brackets the item sat in.
+type Navigator interface {
+	// Anchor receives an AnchorKind item and its position (x, y) in device space.
+	Anchor(a layout.AnchorItem, x, y float64)
+	// Link receives a LinkKind item and its rectangle's corners in device space,
+	// clockwise from the top-left as laid out (a rotation or skew in an enclosing
+	// transform makes them a general quadrilateral).
+	Link(l layout.LinkItem, quad [4]render.Point)
 }
 
 // paintFilterBracket paints one CSS `filter` bracket: the items of inner

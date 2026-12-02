@@ -205,11 +205,39 @@ func lowerParagraph(p *docx.Paragraph, r *style.Resolver, rels map[string]docx.R
 	var blocks []*lcssbox.Box
 	var floats []*lcssbox.Box
 	cur := newBlock()
+	// Only the FIRST block is the outline entry: a page break inside the paragraph
+	// continues it in a second block, and Word's bookmark for a heading points at
+	// the paragraph's start, not at each piece.
+	cur.OutlineLvl = outlineLevel(eff, p.Props.StyleID)
+	// Bookmark names wait here for the next text or image box, which is where
+	// the bookmark starts on the page. Names seen before any content belong to
+	// the block itself, whose top-left is the same spot; names with nothing
+	// after them fall back to the block they ended in.
+	var bookmarks []string
+	addContent := func(box *lcssbox.Box) {
+		if len(bookmarks) > 0 {
+			if len(cur.Children) == 0 {
+				cur.IDs = append(cur.IDs, bookmarks...)
+			} else {
+				box.IDs = bookmarks
+			}
+			bookmarks = nil
+		}
+		cur.Children = append(cur.Children, box)
+	}
 	fields := fieldStack{pn: pn}
 	addField := func(f *finishedField) {
-		cur.Children = append(cur.Children, f.box(r.EffectiveRun(p.Props, f.props), cur.Style))
+		addContent(f.box(r.EffectiveRun(p.Props, f.props), cur.Style))
 	}
 	for _, child := range effectiveContent(p.Content) {
+		// A bookmark is taken before the field stack sees it: a bookmark inside a
+		// field's code or recomputed result still marks a place on the page.
+		if child.BookmarkStart != nil {
+			if child.BookmarkStart.Name != "" {
+				bookmarks = append(bookmarks, child.BookmarkStart.Name)
+			}
+			continue
+		}
 		if consumed, done := fields.step(child); consumed {
 			if done != nil {
 				addField(done)
@@ -223,9 +251,11 @@ func lowerParagraph(p *docx.Paragraph, r *style.Resolver, rels map[string]docx.R
 					continue
 				}
 				er := r.EffectiveRun(p.Props, run.Props)
-				cur.Children = append(cur.Children, splitTabs(run.Text, func(s string) *lcssbox.Box {
-					return linkTextBox(s, er, cur.Style, href)
-				})...)
+				for _, b := range splitTabs(run.Text, func(s string) *lcssbox.Box {
+					return linkTextBox(s, er, cur.Style, href, child.Hyperlink.Anchor)
+				}) {
+					addContent(b)
+				}
 			}
 			continue
 		}
@@ -241,7 +271,7 @@ func lowerParagraph(p *docx.Paragraph, r *style.Resolver, rels map[string]docx.R
 				floats = append(floats, fb)
 				continue
 			}
-			cur.Children = append(cur.Children, drawingBox(child.Drawing, cur.Style))
+			addContent(drawingBox(child.Drawing, cur.Style))
 			continue
 		}
 		if child.Run == nil {
@@ -250,14 +280,14 @@ func lowerParagraph(p *docx.Paragraph, r *style.Resolver, rels map[string]docx.R
 		run := *child.Run
 		if run.FootnoteRef > 0 {
 			er := r.EffectiveRun(p.Props, run.Props)
-			cur.Children = append(cur.Children, footnoteMarker(run.FootnoteRef, er, cur.Style))
+			addContent(footnoteMarker(run.FootnoteRef, er, cur.Style))
 			continue
 		}
 		if run.EndnoteRef > 0 {
 			// Endnote references render exactly like footnote markers (the note
 			// body lives at document end; the in-text marker is the same shape).
 			er := r.EffectiveRun(p.Props, run.Props)
-			cur.Children = append(cur.Children, footnoteMarker(run.EndnoteRef, er, cur.Style))
+			addContent(footnoteMarker(run.EndnoteRef, er, cur.Style))
 			continue
 		}
 		switch run.Break {
@@ -274,12 +304,18 @@ func lowerParagraph(p *docx.Paragraph, r *style.Resolver, rels map[string]docx.R
 			continue
 		}
 		er := r.EffectiveRun(p.Props, run.Props)
-		cur.Children = append(cur.Children, splitTabs(run.Text, func(s string) *lcssbox.Box {
+		for _, b := range splitTabs(run.Text, func(s string) *lcssbox.Box {
 			return runTextBox(s, er, cur.Style)
-		})...)
+		}) {
+			addContent(b)
+		}
 	}
 	for _, f := range fields.flush() {
 		addField(f)
+	}
+	if len(bookmarks) > 0 {
+		cur.IDs = append(cur.IDs, bookmarks...)
+		bookmarks = nil
 	}
 	blocks = append(blocks, cur)
 	return append(floats, blocks...)
@@ -425,14 +461,16 @@ func footnoteMarker(id int, er style.EffectiveRun, para gcss.ComputedStyle) *lcs
 // linkTextBox lowers a hyperlink run's text into an inline box styled as a link:
 // the run's own formatting, overlaid with link blue + underline (the HTML a:link
 // UA default). href is the resolved target URL (may be "" for an internal anchor or
-// an unresolvable rel); it is carried as SemTag "a" + Href for the conversion path and
-// ignored by the visual backends.
-func linkTextBox(text string, er style.EffectiveRun, para gcss.ComputedStyle, href string) *lcssbox.Box {
+// an unresolvable rel); it is carried as SemTag "a" + Href for the conversion path.
+// anchor is the w:anchor bookmark name, carried as LinkDest for the PDF writer's
+// link annotations (with an href too, it is the URL's fragment).
+func linkTextBox(text string, er style.EffectiveRun, para gcss.ComputedStyle, href, anchor string) *lcssbox.Box {
 	box := runTextBox(text, er, para)
 	box.Style.Color = color.RGBA{R: 0x00, G: 0x00, B: 0xEE, A: 0xFF}
 	box.Style.TextDecorationLine = "underline"
 	box.SemTag = "a"
 	box.Href = href
+	box.LinkDest = anchor
 	return box
 }
 
@@ -493,6 +531,30 @@ func paragraphSemantics(styleID string) (semTag string, level int) {
 		return role, 0
 	}
 	return "", 0
+}
+
+// outlineLevel is a paragraph's document-outline level, 1..9, or 0 for body text.
+// Word reads it from w:outlineLvl, resolved through the style chain and then the
+// paragraph's direct formatting (0-based: Heading 1 carries 0; 9 means body text),
+// so a custom-named style with an outline level is a heading and a Heading 1
+// paragraph whose direct formatting says 9 is not.
+//
+// When neither the chain nor the paragraph sets one, a built-in "HeadingN" style id
+// still counts as level N. Word's own Heading styles always carry the element, but
+// documents written by other tools often define the styles without it, and their
+// headings would otherwise vanish from the outline.
+func outlineLevel(eff style.EffectiveParagraph, styleID string) int {
+	if eff.HasOutlineLvl {
+		if eff.OutlineLvl >= 9 {
+			return 0
+		}
+		return eff.OutlineLvl + 1
+	}
+	key := strings.ToLower(strings.ReplaceAll(styleID, " ", ""))
+	if n, err := strconv.Atoi(strings.TrimPrefix(key, "heading")); err == nil && strings.HasPrefix(key, "heading") && n >= 1 && n <= 9 {
+		return n
+	}
+	return 0
 }
 
 // hardBreakBox lowers a DOCX line/column break to a preserved-newline text box. Only

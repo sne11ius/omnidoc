@@ -153,6 +153,7 @@ var modelCore = []modelFixture{
 			Line: 360, LineRule: LineRuleExact, HasLine: true,
 			IndentLeft: 720, HasIndentLeft: true, IndentRight: 360, HasIndentRight: true,
 			FirstLine: -180, HasFirstLine: true, PageBreakBefore: true,
+			OutlineLvl: 1, HasOutlineLvl: true,
 			Borders: &BoxBorders{
 				Bottom: Border{Style: "single", SizeEighthPt: 6, Color: rgba(0xD8, 0xDE, 0xE4), HasColor: true},
 				Top:    Border{None: true},
@@ -233,6 +234,14 @@ var modelCore = []modelFixture{
 				ParaChild{Run: &Run{CommentRef: 9, HasCommentRef: true}},
 			)},
 		}
+	}},
+	{"bookmarks", func() *Document {
+		return &Document{Body: []Block{paraOf(ParagraphProps{},
+			ParaChild{BookmarkStart: &BookmarkMark{ID: 0, Name: "_Toc1"}},
+			textRun("Anhang A.5", RunProps{}),
+			ParaChild{BookmarkEnd: &BookmarkMark{ID: 0}},
+			ParaChild{Hyperlink: &Hyperlink{Anchor: "_Toc1", Runs: []Run{{Text: "see A.5"}}}},
+		)}}
 	}},
 	{"notes", func() *Document {
 		fn := NewNotes()
