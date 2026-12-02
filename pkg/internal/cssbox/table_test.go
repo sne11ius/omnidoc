@@ -158,10 +158,10 @@ func TestLowerTableStyleMapping(t *testing.T) {
 	if cell.Style.BorderTopColor != red {
 		t.Errorf("cell BorderTopColor = %+v, want %+v", cell.Style.BorderTopColor, red)
 	}
-	// No style or table sets cell margins: Word's built-in 108 twips (5.4pt)
-	// left and right, inside the cell's width (border-box, as w:tcW is).
-	if cell.Style.PaddingLeft.Value != 5.4 || cell.Style.PaddingRight.Value != 5.4 || cell.Style.PaddingTop.Value != 0 {
-		t.Errorf("cell padding = %v/%v/%v, want 5.4 left/right, 0 top", cell.Style.PaddingLeft, cell.Style.PaddingRight, cell.Style.PaddingTop)
+	// No style or table sets cell margins: the spec's 115 twips (5.75pt) left
+	// and right, inside the cell's width (border-box, as w:tcW is).
+	if cell.Style.PaddingLeft.Value != 5.75 || cell.Style.PaddingRight.Value != 5.75 || cell.Style.PaddingTop.Value != 0 {
+		t.Errorf("cell padding = %v/%v/%v, want 5.75 left/right, 0 top", cell.Style.PaddingLeft, cell.Style.PaddingRight, cell.Style.PaddingTop)
 	}
 	if cell.Style.BoxSizing != "border-box" {
 		t.Errorf("cell BoxSizing = %q, want border-box", cell.Style.BoxSizing)

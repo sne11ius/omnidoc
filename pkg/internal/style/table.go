@@ -20,9 +20,12 @@ var condOrder = []string{"wholeTable", "band1Vert", "band2Vert", "band1Horz", "b
 // header row, first column and row banding on.
 var defaultLook = docx.TableLook{FirstRow: true, FirstColumn: true, NoVBand: true}
 
-// defaultCellMarginLR is the left/right cell padding of Word's built-in
-// "Normal Table" style (0.075in), used when no style or table sets one.
-const defaultCellMarginLR docx.Twips = 108
+// defaultCellMarginLR is the left/right cell padding when no style or table in
+// the hierarchy sets one: "115 twentieths of a point" (0.08in) per ECMA-376
+// Part 1 §17.4.35/§17.4.11 (w:start/w:end of w:tblCellMar); top and bottom then
+// have none (§17.4.38/§17.4.4). Word's own Normal Table style sets 108, which a
+// document carrying that style passes down its basedOn chain instead.
+const defaultCellMarginLR docx.Twips = 115
 
 // TableFormat is one table's style chain resolved against its direct
 // properties, ready to format each cell (Cell).
