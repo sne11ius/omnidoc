@@ -30,7 +30,8 @@ type PDFOptions struct {
 	// PDF writer: non-embedded families resolve only from the bundled substitutes, never
 	// the host's installed OS fonts. Default false = system mode. Set this for
 	// reproducible, reliably-extractable output (the bundled faces have stable ToUnicode
-	// mappings). Ignored for a DOCX input (DOCX layout is already bundled-only).
+	// mappings). Ignored for a DOCX input, which is laid out at open time with
+	// the fonts its open options supply (bundled-only by default).
 	BundledFonts bool
 }
 

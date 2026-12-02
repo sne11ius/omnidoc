@@ -157,6 +157,14 @@ func WithResourceLoader(l resource.ResourceLoader) HTMLOption {
 // WithSystemFontProvider sets the provider used to resolve @font-face local()
 // sources. Defaults to nil (local() never matches; the next src is tried). OpenHTMLFile
 // supplies a DirFontProvider rooted at the document's directory.
+//
+// When p also implements FontProvider (DirFontProvider does), its LoadStyled
+// resolves named families in their bold/italic face before the bundled
+// substitutes, and in place of the installed OS fonts: an HTML font-family
+// entry, or a DOCX run's w:rFonts family. That is also how a caller maps a
+// document's family to a face of their choosing, such as a house typeface for
+// "Calibri": LoadStyled receives the document's family name and may return any
+// face. DOCX has no local() sources, so for DOCX only LoadStyled matters.
 func WithSystemFontProvider(p SystemFontProvider) HTMLOption {
 	return func(c *openConfig) { c.sys = p }
 }
