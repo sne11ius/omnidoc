@@ -243,6 +243,16 @@ bullet's design rationale is in its PR:
   The dispatcher needed no signature change: `pageBottom` is absolute page space and the fragment
   tree shares one coordinate system, so it was already valid at any depth. `break-inside: avoid` stops
   the recursion.
+- **`break-*: avoid`** (`pkg/internal/layout/css/paginate.go`, `fragmentpage.go`, `tablepage.go`): an
+  avoid hint forbids only the break BETWEEN two boxes. When the next box can split with its first
+  lines (orphans) on the current page, it does, and the box before it stays; only when it would move
+  whole does the avoid-bound run before it (a heading, or a heading chain) move with it, and then the
+  next box may split on the new page, so a heading follows a paragraph longer than a page. A hint on
+  a box's first or last in-flow descendant applies to the break before or after the box (CSS
+  Fragmentation §3.1), so a list whose last item avoids the break after it stays with what follows.
+  The same keep holds between the children of a split container, and between table rows whose cells
+  carry `break-after: avoid`. At least one box always stays on the page being broken; past that the
+  avoid is dropped (logged at the top level).
 - **Page-split correctness** (`pkg/internal/layout/css/fragmentpage.go`): a split now routes out-of-flow
   children — floats and positioned boxes — to the fragment whose band contains them, instead of
   dropping them from both. It also detaches the `BgImage`/`ClipChain`/`Collapsed` state that the

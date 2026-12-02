@@ -345,3 +345,29 @@ func TestTableHeaderRepeatsWhenTheTableIsNotFirst(t *testing.T) {
 		}
 	}
 }
+
+// TestSplitTableHonoursRowBreakAfterAvoid: a row whose cells carry break-after:
+// avoid rides along with the row below (a DOCX row whose paragraphs keep with
+// the next). Rows 2 and 3 avoid the break after them, so the break that would
+// fall after row 3 moves up to after row 1 — and never above it, so the head
+// always keeps a row.
+func TestSplitTableHonoursRowBreakAfterAvoid(t *testing.T) {
+	tbl := makeTable(0, 20, 6)
+	for _, c := range tbl.Children {
+		if c.Y == 20 || c.Y == 40 {
+			c.Box.Style.BreakAfter = "avoid"
+		}
+	}
+	res := splitTableForPage(tbl, 65)
+	if res.head == nil || res.tail == nil || res.head.H != 20 || res.tail.Y != 20 {
+		t.Fatalf("split = head %v tail %v, want the break after row 1", res.head, res.tail)
+	}
+	for _, c := range tbl.Children {
+		if c.Y < 60 {
+			c.Box.Style.BreakAfter = "avoid"
+		}
+	}
+	if res := splitTableForPage(tbl, 65); res.head == nil || res.head.H != 20 {
+		t.Errorf("an all-avoid table split with head %v, want row 1 kept on the page", res.head)
+	}
+}
