@@ -39,13 +39,14 @@ func (e *Engine) placeRunningElement(items []layout.Item, frag *Fragment, r marg
 }
 
 // placeRunningElementBox captures the running element box fresh (at band width r.w) and
-// places it CENTERED within rect r (horizontally and vertically). Re-capturing per call —
+// places it within rect r: centered horizontally, and vertically per valign ("top",
+// "middle" or "bottom"; see alignedY). Re-capturing per call —
 // rather than deep-cloning a shared fragment — keeps the captured fragment from being
 // corrupted across pages (translateFragment/AppendItems mutate), and layout of a small
 // header is idempotent and cheap. This is the per-page-safe entry the margin-box loop
 // uses. A fragment wider/taller than the band pins to the band's top-left (clamped) rather
 // than spilling negatively.
-func (e *Engine) placeRunningElementBox(ctx context.Context, items []layout.Item, box *cssbox.Box, r marginRect) []layout.Item {
+func (e *Engine) placeRunningElementBox(ctx context.Context, items []layout.Item, box *cssbox.Box, r marginRect, valign string) []layout.Item {
 	frag := e.captureRunningElement(ctx, box, r.w)
 	if frag == nil {
 		return items
@@ -54,9 +55,6 @@ func (e *Engine) placeRunningElementBox(ctx context.Context, items []layout.Item
 	if frag.W < r.w {
 		dx = r.x + (r.w-frag.W)/2
 	}
-	dy := r.y
-	if frag.H < r.h {
-		dy = r.y + (r.h-frag.H)/2
-	}
+	dy := alignedY(r, frag.H, valign)
 	return e.placeRunningElement(items, frag, marginRect{x: dx, y: dy, w: r.w, h: r.h})
 }
