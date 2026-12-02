@@ -352,6 +352,42 @@ var modelCore = []modelFixture{
 			Body: []Block{paraOf(ParagraphProps{}, textRun("body", RunProps{}))},
 		}
 	}},
+	{"table-style", func() *Document {
+		line := Border{Style: "single", SizeEighthPt: 4, Color: rgba(0xC9, 0xD3, 0xE0), HasColor: true}
+		st := DefaultStyles()
+		st.DefaultTableID = "TableNormal"
+		st.ByID["TableNormal"] = &Style{ID: "TableNormal", Name: "Normal Table", Type: "table",
+			Table: TableProps{CellMargins: CellMargins{Left: 108, Right: 108, HasLeft: true, HasRight: true}}}
+		st.ByID["WaTable"] = &Style{ID: "WaTable", Name: "Web-Audit Tabelle", Type: "table", BasedOn: "TableNormal",
+			Para: ParagraphProps{SpacingAfter: 0, HasSpacingAfter: true},
+			Run:  RunProps{SizeHalfPts: 16, HasSize: true},
+			Table: TableProps{RowBandSize: 1, ColBandSize: 2,
+				Borders:     BoxBorders{Top: line, Left: line, Bottom: line, Right: line, InsideH: line, InsideV: Border{None: true}},
+				CellMargins: CellMargins{Top: 60, Bottom: 60, HasTop: true, HasBottom: true},
+				Justify:     JustifyCenter},
+			Cell: CellProps{VAlign: VAlignCenter},
+			Conditional: map[string]*TableStyleCond{
+				"firstRow": {Run: RunProps{Bold: true, HasBold: true, Color: rgba(0xFF, 0xFF, 0xFF), HasColor: true},
+					Cell: CellProps{Shading: Shading{Fill: rgba(0x14, 0x34, 0x66), HasFill: true}}},
+				"band2Horz": {Para: ParagraphProps{Justify: JustifyRight, HasJustify: true},
+					Cell: CellProps{Borders: BoxBorders{Bottom: line}, HasShading: true}},
+			}}
+		cell := func(text string, props CellProps) TableCell {
+			return TableCell{GridSpan: 1, Props: props, Blocks: []Block{paraOf(ParagraphProps{}, textRun(text, RunProps{}))}}
+		}
+		return &Document{Styles: st, Body: []Block{{Table: &Table{
+			Grid: []Twips{3000, 3000},
+			Props: TableProps{StyleID: "WaTable", HasJustify: true,
+				Look:        &TableLook{FirstRow: true, LastColumn: true, NoVBand: true},
+				CellMargins: CellMargins{Right: 0, HasRight: true}},
+			Rows: []TableRow{
+				{Cells: []TableCell{cell("head", CellProps{}), cell("er", CellProps{})}},
+				{Cells: []TableCell{
+					cell("own", CellProps{HasShading: true, HasVAlign: true, Margins: CellMargins{Left: 20, HasLeft: true}}),
+					cell("plain", CellProps{})}},
+			},
+		}}}}
+	}},
 }
 
 // TestModelRoundTrip pins the writer contract on the constructed corpus:

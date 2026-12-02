@@ -30,7 +30,7 @@ func (dw *docWriter) stylesXML() string {
 			typ = "paragraph"
 		}
 		sb.WriteString(`<w:style w:type="` + escXMLAttr.Replace(typ) + `"`)
-		if s.ID == st.DefaultParaID && typ == "paragraph" {
+		if (s.ID == st.DefaultParaID && typ == "paragraph") || (s.ID == st.DefaultTableID && typ == "table") {
 			sb.WriteString(` w:default="1"`)
 		}
 		sb.WriteString(` w:styleId="` + escXMLAttr.Replace(s.ID) + `">`)
@@ -42,10 +42,40 @@ func (dw *docWriter) stylesXML() string {
 		}
 		dw.writePPrDepth(&sb, s.Para, true)
 		writeRPrDepth(&sb, s.Run, true)
+		dw.writeTblPr(&sb, s.Table)
+		writeStyleTcPr(&sb, s.Cell)
+		for _, typ := range tableCondOrder {
+			c, ok := s.Conditional[typ]
+			if !ok {
+				continue
+			}
+			sb.WriteString(`<w:tblStylePr w:type="` + typ + `">`)
+			dw.writePPrDepth(&sb, c.Para, true)
+			writeRPrDepth(&sb, c.Run, true)
+			writeStyleTcPr(&sb, c.Cell)
+			sb.WriteString("</w:tblStylePr>")
+		}
 		sb.WriteString("</w:style>")
 	}
 	sb.WriteString("</w:styles>\n")
 	return sb.String()
+}
+
+// tableCondOrder is the w:tblStylePr types in schema order (ST_TblStyleOverrideType).
+var tableCondOrder = []string{"wholeTable", "firstRow", "lastRow", "firstCol", "lastCol",
+	"band1Vert", "band2Vert", "band1Horz", "band2Horz", "neCell", "nwCell", "seCell", "swCell"}
+
+// writeStyleTcPr emits a table style's (or conditional format's) w:tcPr, or
+// nothing when it sets no cell property.
+func writeStyleTcPr(sb *strings.Builder, p CellProps) {
+	var b strings.Builder
+	if p.WidthDxa != 0 {
+		fmt.Fprintf(&b, `<w:tcW w:w="%d" w:type="dxa"/>`, int(p.WidthDxa))
+	}
+	writeCellPropsTail(&b, p)
+	if b.Len() > 0 {
+		sb.WriteString("<w:tcPr>" + b.String() + "</w:tcPr>")
+	}
 }
 
 // numberingXML renders word/numbering.xml: abstract definitions then instances.

@@ -38,8 +38,13 @@ func parseStyles(data []byte) (*Styles, error) {
 				return nil, err
 			}
 			styles.ByID[st.ID] = st
-			if st.Type == "paragraph" && styleIsDefault(se) {
-				styles.DefaultParaID = st.ID
+			if styleIsDefault(se) {
+				switch st.Type {
+				case "paragraph":
+					styles.DefaultParaID = st.ID
+				case "table":
+					styles.DefaultTableID = st.ID
+				}
 			}
 		}
 	}
@@ -131,6 +136,28 @@ func parseStyle(dec *xml.Decoder, start xml.StartElement) (*Style, error) {
 					return nil, err
 				}
 				st.Para = pPr
+			case "tblPr":
+				tblPr, err := parseTblPr(dec)
+				if err != nil {
+					return nil, err
+				}
+				st.Table = tblPr
+			case "tcPr":
+				var cell TableCell
+				if err := parseTcPr(dec, &cell); err != nil {
+					return nil, err
+				}
+				st.Cell = cell.Props
+			case "tblStylePr":
+				typ, _ := wAttr(t, "type")
+				cond, err := parseTblStylePr(dec)
+				if err != nil {
+					return nil, err
+				}
+				if st.Conditional == nil {
+					st.Conditional = map[string]*TableStyleCond{}
+				}
+				st.Conditional[typ] = cond
 			default:
 				if err := dec.Skip(); err != nil {
 					return nil, fmt.Errorf("%w: style: %v", ErrMalformedXML, err)
@@ -139,6 +166,49 @@ func parseStyle(dec *xml.Decoder, start xml.StartElement) (*Style, error) {
 		case xml.EndElement:
 			if t.Name.Local == "style" {
 				return st, nil
+			}
+		}
+	}
+}
+
+// parseTblStylePr reads one conditional format of a table style: its pPr, rPr
+// and tcPr. A conditional tblPr or trPr is skipped (not modeled).
+func parseTblStylePr(dec *xml.Decoder) (*TableStyleCond, error) {
+	cond := &TableStyleCond{}
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return nil, fmt.Errorf("%w: tblStylePr: %v", ErrMalformedXML, err)
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			switch {
+			case t.Name.Space == wNS && t.Name.Local == "pPr":
+				pPr, _, err := parsePPr(dec)
+				if err != nil {
+					return nil, err
+				}
+				cond.Para = pPr
+			case t.Name.Space == wNS && t.Name.Local == "rPr":
+				rPr, err := parseRPr(dec)
+				if err != nil {
+					return nil, err
+				}
+				cond.Run = rPr
+			case t.Name.Space == wNS && t.Name.Local == "tcPr":
+				var cell TableCell
+				if err := parseTcPr(dec, &cell); err != nil {
+					return nil, err
+				}
+				cond.Cell = cell.Props
+			default:
+				if err := dec.Skip(); err != nil {
+					return nil, fmt.Errorf("%w: tblStylePr: %v", ErrMalformedXML, err)
+				}
+			}
+		case xml.EndElement:
+			if t.Name.Local == "tblStylePr" {
+				return cond, nil
 			}
 		}
 	}
