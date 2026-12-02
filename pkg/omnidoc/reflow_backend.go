@@ -49,7 +49,8 @@ type reflowRenderer struct {
 // as they do for HTML: a WithSystemFontProvider provider that also implements
 // FontProvider (DirFontProvider does) resolves each run's w:rFonts family in its
 // bold/italic face before the bundled substitutes, WithFallbackFontDir joins
-// per-character fallback, and WithLogf reports what fell back. Without a
+// per-character fallback, and WithLogf receives the diagnostics of the style cascade, the lowering and layout,
+// including what fell back. Without a
 // provider DOCX resolves bundled substitutes only, never installed OS fonts, so
 // WithBundledFonts changes nothing. The remaining HTML-specific options
 // (viewport, resource loader, media) are inert for DOCX, whose geometry and
@@ -84,7 +85,7 @@ func OpenDOCXBytes(data []byte, opts ...OpenOption) (*Document, error) {
 // layout; cfg's font options feed the face cache (see OpenDOCXFile).
 func docxDocument(d *docx.Document, cfg openConfig) (*Document, error) {
 	ctx := cfg.ctx
-	resolver := style.NewResolver(d, nil)
+	resolver := style.NewResolver(d, cfg.logf)
 	root := docxcssbox.Lower(d, resolver)
 	geom := docxcssbox.Geometry(d)
 	// A DOCX carries no @font-face, so the cache gets no faces and no loader:

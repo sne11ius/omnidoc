@@ -179,8 +179,23 @@ func lowerBlocks(blocks []docx.Block, r *style.Resolver, num *docx.Numbering, re
 			out = append(out, lowerListRun(blocks[i:j], r, num, rels, ctr, pn))
 			i = j
 		case blk.Paragraph != nil:
-			out = append(out, lowerParagraph(blk.Paragraph, r, rels, pn)...)
-			i++
+			eff := r.EffectiveParagraph(blk.Paragraph.Props)
+			if !decorated(eff) {
+				out = append(out, lowerParagraph(blk.Paragraph, r, rels, pn)...)
+				i++
+				continue
+			}
+			// A run of paragraphs sharing borders (or shading) is one border
+			// group, lowered to one box; see frame.go.
+			group := []framed{newFramed(eff, lowerParagraph(blk.Paragraph, r, rels, pn))}
+			for i++; i < len(blocks) && isPlainParagraph(blocks[i], num); i++ {
+				next := r.EffectiveParagraph(blocks[i].Paragraph.Props)
+				if !sameGroup(eff, next) {
+					break
+				}
+				group = append(group, newFramed(next, lowerParagraph(blocks[i].Paragraph, r, rels, pn)))
+			}
+			out = append(out, frameGroup(group, r.Logf))
 		case blk.Table != nil:
 			out = append(out, lowerTable(blk.Table, r, num, rels, pn))
 			i++
@@ -189,6 +204,24 @@ func lowerBlocks(blocks []docx.Block, r *style.Resolver, num *docx.Numbering, re
 		}
 	}
 	return out
+}
+
+// isPlainParagraph reports whether a block is a paragraph that lowers outside
+// a list (lowerBlocks' paragraph case).
+func isPlainParagraph(b docx.Block, num *docx.Numbering) bool {
+	return b.Paragraph != nil && !(b.Paragraph.Props.HasNum && num != nil)
+}
+
+// newFramed pairs a paragraph's lowered boxes with its formatting, noting the
+// in-flow blocks (lowerParagraph places floated drawings before them).
+func newFramed(eff style.EffectiveParagraph, boxes []*lcssbox.Box) framed {
+	f := framed{eff: eff, boxes: boxes}
+	for _, b := range boxes {
+		if b.Float == lcssbox.FloatNone {
+			f.blocks = append(f.blocks, b)
+		}
+	}
+	return f
 }
 
 // lowerParagraph resolves a paragraph's effective formatting and lowers its runs
