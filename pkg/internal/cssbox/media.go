@@ -1,6 +1,7 @@
 package cssbox
 
 import (
+	"image/color"
 	"strconv"
 
 	"github.com/nathanstitt/omnidoc/pkg/docx"
@@ -62,6 +63,11 @@ func drawingBox(dr *docx.Drawing, para gcss.ComputedStyle) *lcssbox.Box {
 		Kind:     lcssbox.BoxReplaced,
 		Display:  lcssbox.DisplayInlineBlock,
 		Style:    cs,
-		Replaced: &lcssbox.ReplacedContent{Tag: "img", Attrs: attrs},
+		Replaced: &lcssbox.ReplacedContent{Tag: "img", Attrs: attrs, BrokenFill: brokenPictureFill},
 	}
 }
+
+// brokenPictureFill is the grey a picture whose data is missing or cannot be
+// decoded is painted in, at its size: the flat placeholder a Word-compatible
+// renderer shows, so the gap reads as a missing picture, not as white space.
+var brokenPictureFill = color.RGBA{0xD0, 0xD0, 0xD0, 0xff}
