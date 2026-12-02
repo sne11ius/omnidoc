@@ -22,6 +22,10 @@ import (
 type PageGeometry struct {
 	PageWidthPt, PageHeightPt                                float64
 	MarginTopPt, MarginBottomPt, MarginLeftPt, MarginRightPt float64
+	// HeaderPt/FooterPt are the header and footer distances (w:pgMar w:header /
+	// w:footer): from the page's top edge to the header's top, and from the page's
+	// bottom edge to the footer's bottom.
+	HeaderPt, FooterPt float64
 }
 
 // ContentWidthPt is the page width minus left/right margins (the layout viewport).
@@ -48,6 +52,8 @@ func Geometry(d *docx.Document) PageGeometry {
 		MarginBottomPt: s.MarginBottom.Points(),
 		MarginLeftPt:   s.MarginLeft.Points(),
 		MarginRightPt:  s.MarginRight.Points(),
+		HeaderPt:       s.Header.Points(),
+		FooterPt:       s.Footer.Points(),
 	}
 }
 

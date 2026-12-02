@@ -90,6 +90,13 @@ var Core = []CoreFixture{
 		Build: headerFooterDocx,
 	},
 	{
+		Name: "header-footer-tall",
+		Desc: "a header and a footer each taller than the space between its distance and the " +
+			"page margin, which push the body down and up as Word does",
+		Pages: 2,
+		Build: headerFooterTallDocx,
+	},
+	{
 		Name:  "footnote",
 		Desc:  "a footnote reference (superscript marker) with a parsed note",
 		Pages: 1,
@@ -365,6 +372,42 @@ func headerFooterDocx() []byte {
 	return New().SetDocument(doc).
 		AddPart("header1.xml", ctHeader, hdr).
 		AddPart("footer1.xml", ctFooter, ftr).
+		AddRel("rId10", relHeader, "header1.xml", "").
+		AddRel("rId11", relFooter, "footer1.xml", "").
+		Bytes()
+}
+
+// Tall header/footer fixture colours, so a test can find each part's ink.
+var (
+	TallHeader = color.RGBA{R: 0xCC, G: 0x22, B: 0x22, A: 0xFF} // red
+	TallBody   = color.RGBA{R: 0x22, G: 0x55, B: 0xCC, A: 0xFF} // blue
+	TallFooter = color.RGBA{R: 0x22, G: 0x99, B: 0x33, A: 0xFF} // green
+)
+
+// exactLine is a paragraph with one 12pt exact-spaced line of bold text in c.
+func exactLine(c color.RGBA, text string) string {
+	hex := strings.ToUpper(strconv.FormatUint(uint64(c.R)<<16|uint64(c.G)<<8|uint64(c.B)|1<<24, 16))[1:]
+	return `<w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="exact"/></w:pPr>` +
+		`<w:r><w:rPr><w:b/><w:color w:val="` + hex + `"/></w:rPr><w:t>` + text + `</w:t></w:r></w:p>`
+}
+
+// headerFooterTallDocx has a six-line (72pt) header hung 36pt below the page top
+// and a six-line footer standing 36pt above the page bottom, with 1in margins:
+// each reaches 36pt past its margin. Word starts the body below the header (at
+// 108pt) and ends it above the footer, so the body needs a second page.
+func headerFooterTallDocx() []byte {
+	var hdr, ftr, body strings.Builder
+	for i := 1; i <= 6; i++ {
+		hdr.WriteString(exactLine(TallHeader, "Header line "+itoa(i)))
+		ftr.WriteString(exactLine(TallFooter, "Footer line "+itoa(i)))
+	}
+	for i := 1; i <= 60; i++ {
+		body.WriteString(exactLine(TallBody, "Body line "+itoa(i)))
+	}
+	const ns = ` xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">`
+	return New().SetDocument(docOpenR+body.String()+docCloseHF).
+		AddPart("header1.xml", ctHeader, `<?xml version="1.0"?><w:hdr`+ns+hdr.String()+`</w:hdr>`).
+		AddPart("footer1.xml", ctFooter, `<?xml version="1.0"?><w:ftr`+ns+ftr.String()+`</w:ftr>`).
 		AddRel("rId10", relHeader, "header1.xml", "").
 		AddRel("rId11", relFooter, "footer1.xml", "").
 		Bytes()

@@ -785,6 +785,12 @@ bullet's design rationale is in its PR:
   synthesized `@page` stylesheet. The old flat model and engine are deleted.
 - **DOCX fidelity**: lists/numbering, tables, images, headers/footers, and multi-section documents.
   Lowering lets most of these reuse the CSS engine's existing vocabulary.
+- **Header and footer placement follows Word.** The header hangs from the header distance
+  (`w:pgMar w:header`, top-aligned margin box with that padding) and the footer stands on the footer
+  distance (bottom-aligned), instead of each being centered in its margin band. A header taller than
+  the room between its distance and the top margin grows down and starts the body below it; a tall
+  footer grows up and ends the body above it (the running box is measured first and the page margin
+  widened). `header-footer` golden, plus the `header-footer-tall` fixture, both position-asserted.
 
 **HTML/DOCX → PDF writer** (`pkg/internal/pdfwrite`, `WritePDF`):
 

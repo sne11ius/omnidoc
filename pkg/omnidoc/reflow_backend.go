@@ -84,6 +84,24 @@ func docxDocument(ctx context.Context, d *docx.Document) (*Document, error) {
 	running := docxcssbox.LowerRunning(d, resolver)
 	hasHeader := running[docxcssbox.RunningHeaderName] != nil
 	hasFooter := running[docxcssbox.RunningFooterName] != nil
+	// Word grows a header that does not fit between the header distance and the
+	// top margin downward, and starts the body below it; a tall footer likewise
+	// grows upward and ends the body above it. The margin band is widened to
+	// match, so the body flows around the header/footer instead of under it.
+	if hasHeader {
+		h, err := runningHeight(ctx, engine, running[docxcssbox.RunningHeaderName], geom.ContentWidthPt())
+		if err != nil {
+			return nil, err
+		}
+		geom.MarginTopPt = max(geom.MarginTopPt, geom.HeaderPt+h)
+	}
+	if hasFooter {
+		h, err := runningHeight(ctx, engine, running[docxcssbox.RunningFooterName], geom.ContentWidthPt())
+		if err != nil {
+			return nil, err
+		}
+		geom.MarginBottomPt = max(geom.MarginBottomPt, geom.FooterPt+h)
+	}
 	pages, err := engine.LayoutPagedDoc(ctx, root, layoutcss.PagedConfig{
 		Paged:        true,
 		FallbackW:    geom.PageWidthPt, // full page; @page size/margins refine below
@@ -103,20 +121,40 @@ func docxDocument(ctx context.Context, d *docx.Document) (*Document, error) {
 	return &Document{r: &reflowRenderer{pages: pages, root: root, loader: docxcssbox.MediaLoader(d)}, format: FormatDOCX}, nil
 }
 
+// runningHeight lays a running header/footer box out at width w, the width its
+// margin box gives it, and returns its height. The box is wrapped in a bare block
+// root because Layout treats its root as <html>: its first block child as <body>,
+// whose background it lifts onto the canvas and clears.
+func runningHeight(ctx context.Context, engine *layoutcss.Engine, box *cssbox.Box, w float64) (float64, error) {
+	wrapper := &cssbox.Box{Kind: cssbox.BoxBlock, Display: cssbox.DisplayBlock, Formatting: cssbox.BlockFC,
+		Style: gcss.InitialStyle(), Children: []*cssbox.Box{box}}
+	pages, err := engine.Layout(ctx, wrapper, w)
+	if err != nil {
+		return 0, err
+	}
+	return pages.Pages[0].HeightPt, nil
+}
+
 // docxPageSheet synthesizes an @page stylesheet carrying the DOCX section's page
 // size and margins, so the CSS paged engine insets DOCX content exactly as it does
 // for an HTML @page rule. Point values are emitted as px (the layout scalar treats
 // px:pt 1:1), preserving DOCX's physical 72dpi-equivalent scale.
+//
+// Word hangs the header from the header distance (its top that far below the page
+// edge) and stands the footer on the footer distance (its bottom that far above the
+// page's bottom edge), whatever the top/bottom margins are. The margin boxes say so
+// with vertical-align plus a padding of that distance; without them the engine
+// would center each in its whole margin band (the CSS default).
 func docxPageSheet(g docxcssbox.PageGeometry, hasHeader, hasFooter bool) gcss.Stylesheet {
 	// %f (not %g) so a fractional twip→point value can never fall into %g's exponent
 	// notation, which the @page length parser would reject.
 	px := func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) + "px" }
 	var mb strings.Builder
 	if hasHeader {
-		mb.WriteString(" @top-center { content: element(" + docxcssbox.RunningHeaderName + ") }")
+		mb.WriteString(" @top-center { content: element(" + docxcssbox.RunningHeaderName + "); vertical-align: top; padding-top: " + px(g.HeaderPt) + " }")
 	}
 	if hasFooter {
-		mb.WriteString(" @bottom-center { content: element(" + docxcssbox.RunningFooterName + ") }")
+		mb.WriteString(" @bottom-center { content: element(" + docxcssbox.RunningFooterName + "); vertical-align: bottom; padding-bottom: " + px(g.FooterPt) + " }")
 	}
 	css := fmt.Sprintf("@page { size: %s %s; margin: %s %s %s %s%s }",
 		px(g.PageWidthPt), px(g.PageHeightPt),
