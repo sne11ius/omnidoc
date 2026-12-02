@@ -176,6 +176,10 @@ func lowerParagraph(p *docx.Paragraph, r *style.Resolver, rels map[string]docx.R
 	var blocks []*lcssbox.Box
 	var floats []*lcssbox.Box
 	cur := newBlock()
+	// Only the FIRST block is the outline entry: a page break inside the paragraph
+	// continues it in a second block, and Word's bookmark for a heading points at
+	// the paragraph's start, not at each piece.
+	cur.OutlineLvl = outlineLevel(eff, p.Props.StyleID)
 	for _, child := range effectiveContent(p.Content) {
 		if child.Hyperlink != nil {
 			href := hyperlinkURL(child.Hyperlink, rels)
@@ -446,6 +450,30 @@ func paragraphSemantics(styleID string) (semTag string, level int) {
 		return role, 0
 	}
 	return "", 0
+}
+
+// outlineLevel is a paragraph's document-outline level, 1..9, or 0 for body text.
+// Word reads it from w:outlineLvl, resolved through the style chain and then the
+// paragraph's direct formatting (0-based: Heading 1 carries 0; 9 means body text),
+// so a custom-named style with an outline level is a heading and a Heading 1
+// paragraph whose direct formatting says 9 is not.
+//
+// When neither the chain nor the paragraph sets one, a built-in "HeadingN" style id
+// still counts as level N. Word's own Heading styles always carry the element, but
+// documents written by other tools often define the styles without it, and their
+// headings would otherwise vanish from the outline.
+func outlineLevel(eff style.EffectiveParagraph, styleID string) int {
+	if eff.HasOutlineLvl {
+		if eff.OutlineLvl >= 9 {
+			return 0
+		}
+		return eff.OutlineLvl + 1
+	}
+	key := strings.ToLower(strings.ReplaceAll(styleID, " ", ""))
+	if n, err := strconv.Atoi(strings.TrimPrefix(key, "heading")); err == nil && strings.HasPrefix(key, "heading") && n >= 1 && n <= 9 {
+		return n
+	}
+	return 0
 }
 
 // hardBreakBox lowers a DOCX line/column break to a preserved-newline text box. Only

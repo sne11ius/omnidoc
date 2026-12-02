@@ -398,6 +398,7 @@ func applySemantics(b *cssbox.Box, e *html.Element) {
 	if len(tag) == 2 && tag[0] == 'h' && tag[1] >= '1' && tag[1] <= '6' {
 		b.SemTag = tag
 		b.HeadingLvl = int(tag[1] - '0')
+		b.OutlineLvl = b.HeadingLvl
 		return
 	}
 	if role, ok := semTags[tag]; ok {

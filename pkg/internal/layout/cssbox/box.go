@@ -232,6 +232,13 @@ type Box struct {
 	// string. For HTML it is the h1..h6 tag; for DOCX it is derived from the
 	// paragraph style id (e.g. "Heading2"), clamped to 6.
 	HeadingLvl int
+	// OutlineLvl is the box's level in the document outline, 1 (top) to 9, or 0
+	// when the box is not an outline entry. Unlike the conversion annotations
+	// around it, it IS read by a backend: the PDF writer turns every such box into
+	// a bookmark. HTML sets it from h1..h6 (equal to HeadingLvl); DOCX from the
+	// paragraph's resolved w:outlineLvl, which reaches 9 levels where HeadingLvl
+	// clamps to Markdown's 6. Layout ignores it, so it never moves a pixel.
+	OutlineLvl int
 	// Href is the resolved hyperlink target for a link box (SemTag == "a"), empty
 	// otherwise. The visual tree drops link targets (a link is only blue+underline
 	// styling); this carries the URL for the conversion path. HTML reads the href
