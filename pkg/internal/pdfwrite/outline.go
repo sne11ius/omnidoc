@@ -31,9 +31,7 @@ func (d *pageDevice) Anchor(a layout.AnchorItem, x, y float64) {
 type outlineEntry struct {
 	title    string
 	level    int
-	page     Ref
-	left     float64 // PDF user space: X from the left edge
-	top      float64 // PDF user space: Y from the BOTTOM edge
+	dest     destination
 	children []*outlineEntry
 	ref      Ref // assigned while writing
 }
@@ -77,9 +75,7 @@ func collectOutline(rendered []renderedPage, pageRefs []Ref) []*outlineEntry {
 		out = append(out, &outlineEntry{
 			title: f.a.item.Title,
 			level: f.a.item.Level,
-			page:  f.page,
-			left:  math.Max(f.a.x, 0),
-			top:   math.Min(f.pdfH-f.a.y, f.pdfH),
+			dest:  destination{page: f.page, left: math.Max(f.a.x, 0), top: math.Min(f.pdfH-f.a.y, f.pdfH)},
 		})
 	}
 	return out
@@ -138,7 +134,7 @@ func writeOutlineLevel(w *writer, parent Ref, items []*outlineEntry) int {
 		d := Dict{
 			"Title":  textString(e.title),
 			"Parent": parent,
-			"Dest":   Array{e.page, Name("XYZ"), Real(e.left), Real(e.top), Ref(0)},
+			"Dest":   e.dest.array(),
 		}
 		if i > 0 {
 			d["Prev"] = items[i-1].ref

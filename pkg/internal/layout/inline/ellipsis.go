@@ -101,6 +101,7 @@ func styleEllipsisLike(ell, prev Glyph) Glyph {
 	ell.Color = prev.Color
 	ell.BaselineShiftPt = prev.BaselineShiftPt
 	ell.InlineBox = prev.InlineBox
+	ell.Nav = prev.Nav
 	return ell
 }
 

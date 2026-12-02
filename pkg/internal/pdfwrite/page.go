@@ -57,6 +57,7 @@ type renderedPage struct {
 	extGStates []pendingExtGState
 	forms      []pendingForm
 	anchors    []navAnchor
+	links      []navLink
 	pdfW, pdfH float64
 }
 
@@ -259,6 +260,7 @@ func renderBand(b band, index int, embed *fontEmbedder, opts Options) renderedPa
 		extGStates: dev.extGStates,
 		forms:      dev.forms,
 		anchors:    dev.anchors,
+		links:      dev.links,
 		pdfW:       b.pdfW,
 		pdfH:       b.pdfH,
 	}
@@ -292,6 +294,7 @@ func assemble(out io.Writer, rendered []renderedPage, embed *fontEmbedder, opts 
 
 	var kids []object
 	pageRefs := make([]Ref, len(rendered))
+	pageDicts := make([]Dict, len(rendered))
 	for i, rp := range rendered {
 		if rp.content == nil {
 			continue // failed/skipped band
@@ -347,16 +350,23 @@ func assemble(out io.Writer, rendered []renderedPage, embed *fontEmbedder, opts 
 		}
 
 		pageRef := w.alloc()
-		w.put(pageRef, Dict{
+		pageDict := Dict{
 			"Type":      Name("Page"),
 			"Parent":    pagesRef,
 			"MediaBox":  Array{Int(0), Int(0), Real(rp.pdfW), Real(rp.pdfH)},
 			"Contents":  contentRef,
 			"Resources": res,
-		})
+		}
+		w.put(pageRef, pageDict)
 		kids = append(kids, pageRef)
 		pageRefs[i] = pageRef
+		pageDicts[i] = pageDict
 	}
+	// Annotations are written once every page exists: an internal link can point
+	// at a later page. The page dictionaries are maps, so /Annots added here is
+	// in them when they serialize; nothing is allocated for a document without
+	// links, which keeps its object numbering, and its bytes, as they were.
+	writeLinkAnnotations(w, rendered, pageDicts, pageRefs, opts.Logf)
 
 	w.put(pagesRef, Dict{"Type": Name("Pages"), "Kids": Array(kids), "Count": Int(int64(len(kids)))})
 	catalogDict := Dict{"Type": Name("Catalog"), "Pages": pagesRef}

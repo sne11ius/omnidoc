@@ -68,8 +68,8 @@ type Fragment struct {
 
 	// OutlineOrder is the source box's document-order number among the outline
 	// entries (see Engine.outlineOrder), or 0 when the box is not one. A non-zero
-	// value makes the flatten emit a layout.AnchorKind item at the border box's
-	// top-left. Split clones copy it, which is what lets a consumer recognise the
+	// value makes the flatten emit a layout.AnchorKind outline entry at the border
+	// box's top-left (see appendNav). Split clones copy it, which is what lets a consumer recognise the
 	// pieces of one box as one entry.
 	OutlineOrder int
 
@@ -310,6 +310,10 @@ type LineFragment struct {
 	// flag first. The alternative (renaming the whole inline layer to logical axes) is
 	// deliberately deferred: see the writing-mode plan's decision (b).
 	Vertical bool
+	// Nav holds the line's navigation marks: each link's extent on this line and
+	// the position of destination names that start here (see NavMark). Nil — the
+	// common case — on a line without links or ids.
+	Nav []NavMark
 }
 
 // GlyphFragment is one positioned glyph on a line. It mirrors layout.GlyphItem so
@@ -979,7 +983,7 @@ func appendStrikes(dst []layout.Item, ln *LineFragment) []layout.Item {
 // appendSelfContent emits this fragment's own inline line glyphs then its replaced
 // image (no recursion).
 func (f *Fragment) appendSelfContent(dst []layout.Item) []layout.Item {
-	dst = f.appendOutlineAnchor(dst)
+	dst = f.appendNav(dst)
 	for li := range f.Lines {
 		ln := &f.Lines[li]
 		// Inline-box backgrounds and borders paint BEHIND the line's text, so they are
@@ -1116,9 +1120,13 @@ func translateItems(dst []layout.Item, start int, dx, dy float64) {
 		case layout.AnchorKind:
 			// The destination is the offset box's own corner, so it moves with the
 			// box. The item points at a fresh AnchorItem per flatten (see
-			// appendOutlineAnchor), so moving it in place aliases nothing.
+			// appendNav), so moving it in place aliases nothing.
 			dst[i].Anchor.XPt += dx
 			dst[i].Anchor.YPt += dy
+		case layout.LinkKind:
+			// The clickable area is where the link's text or box now paints.
+			dst[i].Link.XPt += dx
+			dst[i].Link.YPt += dy
 		case layout.ClipPopKind, layout.FilterPopKind:
 			// No coordinates; nothing to translate (each is paired with its push).
 		}
