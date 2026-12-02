@@ -38,6 +38,10 @@ type Document struct {
 	Footers map[string]*HeaderFooter
 	// Footnotes holds the parsed word/footnotes.xml (note id -> content), or nil.
 	Footnotes *Notes
+	// DefaultTabStop is word/settings.xml's w:defaultTabStop: the spacing of the
+	// tab stops every paragraph has beyond its custom ones. Zero means unspecified,
+	// which Word reads as 720 (half an inch).
+	DefaultTabStop Twips
 	// Endnotes holds the parsed word/endnotes.xml (note id -> content), or nil.
 	Endnotes *Notes
 	// Comments holds the parsed word/comments.xml keyed by comment id, or nil.
@@ -466,9 +470,10 @@ type ParagraphProps struct {
 	NumID  int
 	ILvl   int
 	HasNum bool
-	// TabStops are the w:tabs stop positions (twips from the margin) with their
-	// alignment, captured for the conversion path. Rendering uses fixed 8-column
-	// stops today (custom positions are a deferred inline-core change).
+	// TabStops are the w:tabs stops (positions in twips from the text margin,
+	// alignment, leader). A style's stops and the paragraph's own combine down
+	// the cascade; an Align "clear" entry removes an inherited stop at its
+	// position.
 	TabStops []TabStop
 	// Frame is the paragraph's text frame (w:framePr) — most notably a drop cap.
 	// Rendering degrades a framed paragraph to normal flow; conversion reads
@@ -508,7 +513,11 @@ type FramePr struct {
 // alignment (left/center/right/decimal). Val "clear" removes an inherited stop.
 type TabStop struct {
 	PosTwips Twips
-	Align    string // "left" (default), "center", "right", "decimal", "clear"
+	Align    string // "left" (default), "center", "right", "decimal", "bar", "clear" (w:val verbatim)
+	// Leader is w:leader verbatim: the character filling the space before the
+	// stop ("dot", "hyphen", "underscore", "heavy", "middleDot"; "" or "none" for
+	// no leader).
+	Leader string
 }
 
 // RunProps holds the directly-specified run (character) properties (w:rPr). Bool
