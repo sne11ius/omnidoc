@@ -266,6 +266,11 @@ type Glyph struct {
 	Space               bool        // a break opportunity; excluded from a line's trailing width
 	Break               bool        // a hard line break (no ink)
 	Atomic              *AtomicItem // non-nil => atomic box occupying Advance width
+	// Tab marks a preserved tab (a Space too). Its Advance is the CSS tab-size column
+	// advance from shaping; an engine placing tabs on word-processor stops resets it
+	// per line, and may set Leader, the rune to repeat across the gap (0 = none).
+	Tab    bool
+	Leader rune
 	// NoWrap marks a glyph belonging to a non-wrapping run (white-space: nowrap/pre):
 	// the breaker must not take a soft (width) break at or before it. A Space with
 	// NoWrap set is still a space for width/trailing purposes but is NOT a break
@@ -565,6 +570,7 @@ func ShapeContext(ctx context.Context, faces *layoutfont.FaceCache, runs []Run, 
 				g := base
 				g.Advance = spacedAdvance(adv, false)
 				g.Space = true
+				g.Tab = true
 				out = append(out, g)
 				lineCol += g.Advance
 			default:
@@ -845,4 +851,28 @@ func colorGlyphIn(face *pkgfont.Face, r rune) (uint16, float64, bool) {
 		}
 	}
 	return gid, face.GlyphAdvance(gid), true
+}
+
+// LeaderGlyph returns one glyph of tab's leader (Glyph.Leader) in the tab's face,
+// size and color, for an engine filling the tab's gap; ok is false when the tab
+// has no leader or its face cannot draw the leader rune.
+func LeaderGlyph(tab Glyph) (Glyph, bool) {
+	if tab.Leader == 0 || tab.Face == nil {
+		return Glyph{}, false
+	}
+	outline, advEm, ok := tab.Face.Glyph(tab.Leader)
+	if !ok || advEm <= 0 {
+		return Glyph{}, false
+	}
+	g := tab
+	g.Tab, g.Space, g.Leader = false, false, 0
+	g.Outline = outline
+	g.Advance = advEm * tab.SizePt
+	if gid, ok := tab.Face.GID(tab.Leader); ok {
+		g.GID = gid
+		g.Runes = []rune{tab.Leader}
+	} else {
+		g.Face = nil // a synthesized outline: paint it, never re-fetch by GID
+	}
+	return g, true
 }

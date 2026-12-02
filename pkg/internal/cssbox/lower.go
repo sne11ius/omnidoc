@@ -73,7 +73,7 @@ func Lower(d *docx.Document, r *style.Resolver) *lcssbox.Box {
 	if d == nil || r == nil {
 		return root
 	}
-	body.Children = lowerBlocks(d.Body, r, d.Numbering, d.Rels, newListCounter())
+	body.Children = lowerBlocks(d.Body, r, d.Numbering, d.Rels, newListCounter(), nil)
 	return root
 }
 
@@ -95,11 +95,12 @@ func LowerRunning(d *docx.Document, r *style.Resolver) map[string]*lcssbox.Box {
 	if d == nil {
 		return out
 	}
+	pn := newPageNumbering(d)
 	if hf := headerFooterFor(d.Section.HeaderRefDefault, d.Headers); hf != nil {
-		out[RunningHeaderName] = runningBox(hf, d, r)
+		out[RunningHeaderName] = runningBox(hf, d, r, pn)
 	}
 	if hf := headerFooterFor(d.Section.FooterRefDefault, d.Footers); hf != nil {
-		out[RunningFooterName] = runningBox(hf, d, r)
+		out[RunningFooterName] = runningBox(hf, d, r, pn)
 	}
 	return out
 }
@@ -116,8 +117,8 @@ func headerFooterFor(refID string, m map[string]*docx.HeaderFooter) *docx.Header
 // runningBox lowers a header/footer's blocks into a single block box (the running
 // element the margin box paints). Its links and images resolve through the part's
 // own rels, or the document's for a hand-built part with nil Rels (see
-// docx.HeaderFooter.Rels).
-func runningBox(hf *docx.HeaderFooter, d *docx.Document, r *style.Resolver) *lcssbox.Box {
+// docx.HeaderFooter.Rels). pn evaluates its page-number fields per page.
+func runningBox(hf *docx.HeaderFooter, d *docx.Document, r *style.Resolver, pn *pageNumbering) *lcssbox.Box {
 	box := &lcssbox.Box{
 		Kind: lcssbox.BoxBlock, Display: lcssbox.DisplayBlock, Formatting: lcssbox.BlockFC,
 		Style: gcss.InitialStyle(),
@@ -126,7 +127,7 @@ func runningBox(hf *docx.HeaderFooter, d *docx.Document, r *style.Resolver) *lcs
 	if rels == nil {
 		rels = d.Rels
 	}
-	box.Children = lowerBlocks(hf.Blocks, r, d.Numbering, rels, newListCounter())
+	box.Children = lowerBlocks(hf.Blocks, r, d.Numbering, rels, newListCounter(), pn)
 	partImageSrc(box, rels)
 	return box
 }
@@ -152,8 +153,9 @@ func partImageSrc(b *lcssbox.Box, rels map[string]docx.Relationship) {
 // lowerBlocks lowers a sequence of DOCX blocks (paragraphs, list items, tables).
 // num is the document's numbering (may be nil); rels resolves hyperlink relationship
 // ids to their target URLs (the body passes the document rels, a header/footer its
-// own part's; may be nil); ctr threads list-counter state.
-func lowerBlocks(blocks []docx.Block, r *style.Resolver, num *docx.Numbering, rels map[string]docx.Relationship, ctr *listCounter) []*lcssbox.Box {
+// own part's; may be nil); ctr threads list-counter state; pn is non-nil only in a
+// header or footer, where page-number fields are evaluated per page.
+func lowerBlocks(blocks []docx.Block, r *style.Resolver, num *docx.Numbering, rels map[string]docx.Relationship, ctr *listCounter, pn *pageNumbering) []*lcssbox.Box {
 	var out []*lcssbox.Box
 	for i := 0; i < len(blocks); {
 		blk := blocks[i]
@@ -168,13 +170,13 @@ func lowerBlocks(blocks []docx.Block, r *style.Resolver, num *docx.Numbering, re
 			for j < len(blocks) && blocks[j].Paragraph != nil && blocks[j].Paragraph.Props.HasNum {
 				j++
 			}
-			out = append(out, lowerListRun(blocks[i:j], r, num, rels, ctr))
+			out = append(out, lowerListRun(blocks[i:j], r, num, rels, ctr, pn))
 			i = j
 		case blk.Paragraph != nil:
-			out = append(out, lowerParagraph(blk.Paragraph, r, rels)...)
+			out = append(out, lowerParagraph(blk.Paragraph, r, rels, pn)...)
 			i++
 		case blk.Table != nil:
-			out = append(out, lowerTable(blk.Table, r, num, rels))
+			out = append(out, lowerTable(blk.Table, r, num, rels, pn))
 			i++
 		default:
 			i++
@@ -187,8 +189,10 @@ func lowerBlocks(blocks []docx.Block, r *style.Resolver, num *docx.Numbering, re
 // into a block box (an inline formatting context) whose children are styled text-run
 // boxes. A page break inside a run splits the paragraph into two blocks, the second
 // carrying break-before:page so flow continues onto a new page; a line/column break
-// lowers to a preserved-newline text box (the IFC hard-break mechanism).
-func lowerParagraph(p *docx.Paragraph, r *style.Resolver, rels map[string]docx.Relationship) []*lcssbox.Box {
+// lowers to a preserved-newline text box (the IFC hard-break mechanism). Fields show
+// their stored result, except page-number fields in a header or footer (pn non-nil),
+// which lower to a box whose text is computed per page (field.go).
+func lowerParagraph(p *docx.Paragraph, r *style.Resolver, rels map[string]docx.Relationship, pn *pageNumbering) []*lcssbox.Box {
 	eff := r.EffectiveParagraph(p.Props)
 	semTag, headingLvl := paragraphSemantics(p.Props.StyleID)
 	newBlock := func() *lcssbox.Box {
@@ -201,7 +205,17 @@ func lowerParagraph(p *docx.Paragraph, r *style.Resolver, rels map[string]docx.R
 	var blocks []*lcssbox.Box
 	var floats []*lcssbox.Box
 	cur := newBlock()
+	fields := fieldStack{pn: pn}
+	addField := func(f *finishedField) {
+		cur.Children = append(cur.Children, f.box(r.EffectiveRun(p.Props, f.props), cur.Style))
+	}
 	for _, child := range effectiveContent(p.Content) {
+		if consumed, done := fields.step(child); consumed {
+			if done != nil {
+				addField(done)
+			}
+			continue
+		}
 		if child.Hyperlink != nil {
 			href := hyperlinkURL(child.Hyperlink, rels)
 			for _, run := range child.Hyperlink.Runs {
@@ -209,7 +223,9 @@ func lowerParagraph(p *docx.Paragraph, r *style.Resolver, rels map[string]docx.R
 					continue
 				}
 				er := r.EffectiveRun(p.Props, run.Props)
-				cur.Children = append(cur.Children, linkTextBox(run.Text, er, cur.Style, href))
+				cur.Children = append(cur.Children, splitTabs(run.Text, func(s string) *lcssbox.Box {
+					return linkTextBox(s, er, cur.Style, href)
+				})...)
 			}
 			continue
 		}
@@ -258,7 +274,12 @@ func lowerParagraph(p *docx.Paragraph, r *style.Resolver, rels map[string]docx.R
 			continue
 		}
 		er := r.EffectiveRun(p.Props, run.Props)
-		cur.Children = append(cur.Children, runTextBox(run.Text, er, cur.Style))
+		cur.Children = append(cur.Children, splitTabs(run.Text, func(s string) *lcssbox.Box {
+			return runTextBox(s, er, cur.Style)
+		})...)
+	}
+	for _, f := range fields.flush() {
+		addField(f)
 	}
 	blocks = append(blocks, cur)
 	return append(floats, blocks...)
@@ -339,6 +360,7 @@ func paragraphStyle(eff style.EffectiveParagraph) gcss.ComputedStyle {
 	cs.MarginLeft = pt(eff.IndentLeftPt)
 	cs.MarginRight = pt(eff.IndentRightPt)
 	cs.TextIndent = pt(eff.FirstLinePt) // negative = hanging
+	cs.TabStops = tabStops(eff)
 	applyLineHeight(&cs, eff)
 	return cs
 }

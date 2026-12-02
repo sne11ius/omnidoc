@@ -254,8 +254,9 @@ bullet's design rationale is in its PR:
   `fragmentpage.go`+`marginbox.go`, `WithDefaultPaged`): `@page` size, margins, named and pseudo
   pages, and the 16 margin boxes; `break-inside`; widows and orphans via mid-block line
   fragmentation; running headers and footers with page counters; `@page marks`/`bleed`;
-  `string-set`/`string()`; `position: running()`/`content: element()`; and named-page multi-width
-  reflow. Margin boxes inherit font family, size, weight, style and color from the root element;
+  `string-set`/`string()`; `position: running()`/`content: element()`, where a running element's
+  text leaf can depend on the page (`cssbox.Box.PageText`, resolved for each page it is painted on;
+  the DOCX header/footer page fields use it); and named-page multi-width reflow. Margin boxes inherit font family, size, weight, style and color from the root element;
   their own declarations override. `@page`-level font declarations are not applied. The html/body
   wrapper's border and background are one box sliced across pages on both the single-geometry and
   the named-page paths: the top edge (with the wrapper's top padding) on the first page only, the
@@ -790,6 +791,35 @@ bullet's design rationale is in its PR:
   logger. `Write` emits each part's own rels part; a hand-built header with nil `Rels` borrows the
   document's ids (e.g. from `AddImage`) and gets the ones it uses copied into its rels. Only the
   default header/footer is rendered. `header-image` core fixture + golden, colour-asserted.
+- **Fields and page numbers** (`pkg/docx` `Run.FieldChar`/`InstrText`/`FieldLock`,
+  `SectionProps.PgNumStart`/`PgNumFmt`; `pkg/internal/cssbox/field.go`; `page-fields` golden):
+  complex fields and `w:fldSimple` (read as the equivalent complex field) parse and write back.
+  Rendering shows a field's stored result, which is what Word shows for a field it does not
+  recompute, and never its code, also when a field is nested in another field's code. In the
+  default header and footer, `PAGE`, `NUMPAGES` and `SECTIONPAGES` are recomputed for every page
+  and styled like their stored result (like their code under `\* CHARFORMAT`). Formats: `\* Arabic`,
+  `ArabicDash`, `roman`/`ROMAN`, `alphabetic`/`ALPHABETIC` (Word's aa, bb, not CSS's aa, ab), the
+  text-case switches, and `w:pgNumType` `w:start` and `w:fmt` (decimal, upper and lower Roman and
+  letter, `numberInDash`, `decimalZero`) for `PAGE`. A locked field (`w:fldLock`) keeps its stored
+  result. These degrade **silently**, as the DOCX path has no logger: a page field in the body keeps
+  its stored result; other `\*` number formats show Arabic digits, a `\#` picture is ignored, and
+  other `w:fmt` values show decimal; and since pagination is not split by section, the first
+  section's start numbers the whole document, a later section's restart is not applied, and
+  `SECTIONPAGES` is the document's page count (exact for one section). See BACKLOG M6–M8.
+- **Tab stops** (`pkg/docx` `TabStop.Leader`, `Document.DefaultTabStop`; `pkg/internal/style`
+  cascade; `pkg/internal/cssbox/tabs.go`; engine `gcss.TabStops` +
+  `pkg/internal/layout/css/tabstops.go`; `tab-stops` golden): a run's `w:tab` goes to the next stop
+  right of the pen, measured from the text margin. Custom stops (`w:tabs`) combine down the
+  cascade (docDefaults, the `basedOn` chain, direct formatting), where a level's stop replaces an
+  inherited one at the same position and `clear` removes it. `left`/`start`, `center`, `right`/`end`
+  and `decimal` (aligning the first `.`, else the first `,`) stops are supported, with `dot`,
+  `hyphen`, `underscore` and `middleDot` leaders (`heavy` draws as underscores). Beyond the last
+  custom stop the default stops apply, every `w:defaultTabStop` (from `word/settings.xml`, else
+  Word's 720 twips) from the margin. A hanging first line also stops at the left indent. Tabs are
+  placed per line before the line is broken, so the breaker sees their real width, and a
+  justified line stretches only the text after its last tab. Not yet (BACKLOG M9): `w:ptab`,
+  `bar` stops, tabs in RTL paragraphs, list-number suffix tabs, and tab widths in intrinsic
+  (shrink-to-fit) sizing, which still use CSS tab-size columns.
 
 **HTML/DOCX → PDF writer** (`pkg/internal/pdfwrite`, `WritePDF`):
 

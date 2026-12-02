@@ -72,7 +72,7 @@ func (e *Engine) appendMarginBoxes(items []layout.Item, g pageGeom, pageIndex, p
 			if r.w <= 0 || r.h <= 0 {
 				continue
 			}
-			items = e.appendMarginElement(items, running[it.element], r)
+			items = e.appendMarginElement(items, running[it.element], r, pageIndex+1, pageCount)
 			continue
 		}
 		r := marginBoxRectShared(it.slot, g, boxW)
@@ -100,12 +100,47 @@ func marginElementName(content string) string {
 }
 
 // appendMarginElement places the captured running element box centered within band rect
-// r. It delegates to placeRunningElementBox, which re-captures the fragment fresh per call
-// so the shared box is never corrupted across pages. The capture is a self-contained leaf
-// layout, so it uses a background context (the document-level context already gated the
-// main layout).
-func (e *Engine) appendMarginElement(items []layout.Item, box *cssbox.Box, r marginRect) []layout.Item {
-	return e.placeRunningElementBox(context.Background(), items, box, r)
+// r on 1-based page `page` of `pages`. It delegates to placeRunningElementBox, which
+// re-captures the fragment fresh per call so the shared box is never corrupted across
+// pages. The capture is a self-contained leaf layout, so it uses a background context (the
+// document-level context already gated the main layout).
+func (e *Engine) appendMarginElement(items []layout.Item, box *cssbox.Box, r marginRect, page, pages int) []layout.Item {
+	return e.placeRunningElementBox(context.Background(), items, withPageText(box, page, pages), r)
+}
+
+// withPageText returns box with every BoxText that carries a PageText resolved to its
+// text for page `page` of `pages`. The result is a copy of each box on the path to such a
+// leaf: the running element is shared by every page, and fresh boxes also keep the
+// engine's per-box intrinsic-width memo (Engine.measures) from serving one page's width
+// to another. A subtree without page text is returned as is, so a running element that
+// uses none lays out exactly as before.
+func withPageText(box *cssbox.Box, page, pages int) *cssbox.Box {
+	if box == nil {
+		return nil
+	}
+	if box.PageText != nil {
+		cp := *box
+		cp.Text = box.PageText(page, pages)
+		cp.PageText = nil
+		return &cp
+	}
+	var kids []*cssbox.Box
+	for i, c := range box.Children {
+		nc := withPageText(c, page, pages)
+		if nc != c && kids == nil {
+			kids = make([]*cssbox.Box, len(box.Children))
+			copy(kids, box.Children)
+		}
+		if kids != nil {
+			kids[i] = nc
+		}
+	}
+	if kids == nil {
+		return box
+	}
+	cp := *box
+	cp.Children = kids
+	return &cp
 }
 
 // resolveMarginContent resolves an @page margin box `content` value to a string for the

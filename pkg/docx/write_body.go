@@ -136,11 +136,12 @@ func (dw *docWriter) writeHyperlink(sb *strings.Builder, h *Hyperlink, inDelete 
 	return nil
 }
 
-// writeRun renders a w:r. A run with no content (text, break, reference, or note
-// separator) is omitted — the parser drops such runs, so emitting one would break
-// the round-trip fixed point.
+// writeRun renders a w:r. A run with no content (text, break, reference, note
+// separator, or field delimiter/code) is omitted — the parser drops such runs, so
+// emitting one would break the round-trip fixed point.
 func (dw *docWriter) writeRun(sb *strings.Builder, r *Run, inDelete bool) error {
-	if r.Text == "" && r.Break == BreakNone && r.FootnoteRef == 0 && r.EndnoteRef == 0 && !r.hasCommentRef() && r.NoteSep == NoteSepNone {
+	if r.Text == "" && r.Break == BreakNone && r.FootnoteRef == 0 && r.EndnoteRef == 0 && !r.hasCommentRef() &&
+		r.NoteSep == NoteSepNone && r.FieldChar == FieldCharNone && r.InstrText == "" {
 		return nil
 	}
 	sb.WriteString("<w:r>")
@@ -150,6 +151,27 @@ func (dw *docWriter) writeRun(sb *strings.Builder, r *Run, inDelete bool) error 
 		sb.WriteString("<w:separator/>")
 	case NoteSepContinuation:
 		sb.WriteString("<w:continuationSeparator/>")
+	}
+	switch r.FieldChar {
+	case FieldCharBegin:
+		sb.WriteString(`<w:fldChar w:fldCharType="begin"`)
+		if r.FieldLock {
+			sb.WriteString(` w:fldLock="1"`)
+		}
+		sb.WriteString("/>")
+	case FieldCharSeparate:
+		sb.WriteString(`<w:fldChar w:fldCharType="separate"/>`)
+	case FieldCharEnd:
+		sb.WriteString(`<w:fldChar w:fldCharType="end"/>`)
+	}
+	if r.InstrText != "" {
+		el := "w:instrText"
+		if inDelete {
+			el = "w:delInstrText"
+		}
+		// Field code is significant whitespace (" PAGE " delimits the keyword), so it
+		// always carries xml:space="preserve".
+		sb.WriteString("<" + el + ` xml:space="preserve">` + escXMLText.Replace(r.InstrText) + "</" + el + ">")
 	}
 	if r.Text != "" {
 		writeRunText(sb, r.Text, inDelete)
@@ -329,7 +351,11 @@ func (dw *docWriter) writePPrDepth(sb *strings.Builder, p ParagraphProps, withCh
 			if align == "" {
 				align = "left"
 			}
-			fmt.Fprintf(&b, `<w:tab w:val="%s" w:pos="%d"/>`, escXMLAttr.Replace(align), int(ts.PosTwips))
+			fmt.Fprintf(&b, `<w:tab w:val="%s"`, escXMLAttr.Replace(align))
+			if ts.Leader != "" {
+				b.WriteString(` w:leader="` + escXMLAttr.Replace(ts.Leader) + `"`)
+			}
+			fmt.Fprintf(&b, ` w:pos="%d"/>`, int(ts.PosTwips))
 		}
 		b.WriteString("</w:tabs>")
 	}
@@ -484,7 +510,18 @@ func (dw *docWriter) writeSectPr(sb *strings.Builder, s SectionProps) {
 	if s.Gutter != 0 {
 		fmt.Fprintf(sb, ` w:gutter="%d"`, int(s.Gutter))
 	}
-	sb.WriteString("/></w:sectPr>")
+	sb.WriteString("/>")
+	if s.HasPgNumStart || s.PgNumFmt != "" {
+		sb.WriteString("<w:pgNumType")
+		if s.PgNumFmt != "" {
+			sb.WriteString(` w:fmt="` + escXMLAttr.Replace(s.PgNumFmt) + `"`)
+		}
+		if s.HasPgNumStart {
+			fmt.Fprintf(sb, ` w:start="%d"`, s.PgNumStart)
+		}
+		sb.WriteString("/>")
+	}
+	sb.WriteString("</w:sectPr>")
 }
 
 // writeDrawingRun renders a drawing inside its own run — inline (wp:inline) or
