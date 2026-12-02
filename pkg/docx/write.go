@@ -242,7 +242,7 @@ func (dw *docWriter) assemble(ctx context.Context) ([]wpart, error) {
 
 	parts := []wpart{
 		{"[Content_Types].xml", []byte(dw.contentTypesXML(headerParts, footerParts))},
-		{"_rels/.rels", []byte(rootRelsXML)},
+		{"_rels/.rels", []byte(rootRelsXML(doc.Core != nil))},
 		{"word/document.xml", body},
 		{"word/_rels/document.xml.rels", []byte(dw.documentRelsXML())},
 	}
@@ -292,6 +292,9 @@ func (dw *docWriter) assemble(ctx context.Context) ([]wpart, error) {
 	}
 	for _, name := range sortedKeys(doc.Media) {
 		parts = append(parts, wpart{name, doc.Media[name]})
+	}
+	if doc.Core != nil {
+		parts = append(parts, wpart{"docProps/core.xml", []byte(corePropertiesXML(doc.Core))})
 	}
 	for _, name := range sortedKeys(doc.ExtraParts) {
 		parts = append(parts, wpart{name, doc.ExtraParts[name]})
@@ -345,11 +348,19 @@ func sortedIntKeys[V any](m map[int]V) []int {
 	return keys
 }
 
-const rootRelsXML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+// rootRelsXML renders the package relationships: the main document, and the core
+// properties when the document has them.
+func rootRelsXML(core bool) string {
+	s := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
 <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
-</Relationships>
 `
+	if core {
+		s += `<Relationship Id="rId2" Type="` + relTypeCoreProps + `" Target="docProps/core.xml"/>
+`
+	}
+	return s + "</Relationships>\n"
+}
 
 // documentRelsXML renders the main part's relationships, ids sorted for
 // determinism. Internal targets are relativized against word/ (the parser
@@ -442,6 +453,9 @@ func (dw *docWriter) contentTypesXML(headers, footers []hfPart) string {
 	}
 	for _, fp := range footers {
 		over(fp.name, ctPrefix+"footer+xml")
+	}
+	if doc.Core != nil {
+		over("docProps/core.xml", "application/vnd.openxmlformats-package.core-properties+xml")
 	}
 	sb.WriteString("</Types>\n")
 	return sb.String()
