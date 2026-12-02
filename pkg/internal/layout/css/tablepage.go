@@ -53,6 +53,13 @@ func splitTableForPage(tbl *Fragment, pageBottom float64) splitResult {
 	for j := k; j >= 2 && rowAvoidsBreakAfter(tbl, rows[j-1]); j-- {
 		k = j - 1
 	}
+	// A table's repeating header never ends a page on its own: with only header rows
+	// left above the break, the whole table moves to the next page, as Word (and a
+	// browser's thead) does. The continuation would repeat the header anyway, so the
+	// stranded copy says nothing.
+	if k > 0 && tbl.HeaderBottom > tbl.Y && rows[k-1].bottom <= tbl.HeaderBottom+0.5 {
+		k = 0
+	}
 	if k == 0 {
 		return splitResult{tail: tbl} // first row unsplittable: move whole, overflow
 	}
