@@ -14,6 +14,9 @@ type Styles struct {
 	// DefaultParaID is the styleId of the default paragraph style (w:default="1"
 	// on a w:type="paragraph" style), or "" if none is marked.
 	DefaultParaID string
+	// DefaultTableID is the styleId of the default table style, the one a table
+	// without w:tblStyle uses, or "" if none is marked.
+	DefaultTableID string
 }
 
 // Style is one named style definition (w:style). A style contributes its own
@@ -31,4 +34,22 @@ type Style struct {
 	// Run and Para are the properties this style itself specifies (w:rPr/w:pPr).
 	Run  RunProps
 	Para ParagraphProps
+	// Table and Cell are a table style's own table- and cell-level properties
+	// (w:tblPr/w:tcPr); zero for other style types.
+	Table TableProps
+	Cell  CellProps
+	// Conditional holds a table style's conditional formats (w:tblStylePr),
+	// keyed by w:type ("firstRow", "lastRow", "firstCol", "lastCol",
+	// "band1Vert", "band2Vert", "band1Horz", "band2Horz", "nwCell", "neCell",
+	// "swCell", "seCell", "wholeTable"); nil when it has none.
+	Conditional map[string]*TableStyleCond
+}
+
+// TableStyleCond is one conditional format of a table style (w:tblStylePr):
+// properties applied to the cells the condition selects, over the style's own.
+// A conditional w:tblPr and w:trPr are not modeled.
+type TableStyleCond struct {
+	Run  RunProps
+	Para ParagraphProps
+	Cell CellProps
 }

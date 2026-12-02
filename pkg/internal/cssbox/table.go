@@ -10,12 +10,14 @@ import (
 // lowerTable lowers a DOCX table into a cssbox DisplayTable subtree the CSS table
 // layout engine consumes. Rows become DisplayTableRow boxes; cells become
 // DisplayTableCell boxes carrying ColSpan (w:gridSpan) and RowSpan (derived from
-// w:vMerge). Cell content lowers recursively via lowerBlocks. Borders, shading,
-// and width map onto the table/cell ComputedStyle.
+// w:vMerge). Cell content lowers recursively via lowerBlocks. The table style
+// (style.Resolver.Table) resolves each cell's borders, shading, margins and
+// vertical alignment, and the paragraph/run layer its content cascades from.
 func lowerTable(tb *docx.Table, r *style.Resolver, num *docx.Numbering, rels map[string]docx.Relationship, pn *pageNumbering) *lcssbox.Box {
+	tf := r.Table(tb)
 	table := &lcssbox.Box{
 		Kind: lcssbox.BoxBlock, Display: lcssbox.DisplayTable, Formatting: lcssbox.TableFC,
-		Style: tableStyle(tb.Props, tb.Grid, r.Logf),
+		Style: tableStyle(tf.Props, r.Logf),
 	}
 	rowSpans := computeRowSpans(tb)
 	for ri, row := range tb.Rows {
@@ -23,20 +25,25 @@ func lowerTable(tb *docx.Table, r *style.Resolver, num *docx.Numbering, rels map
 			Kind: lcssbox.BoxBlock, Display: lcssbox.DisplayTableRow, Formatting: lcssbox.TableFC,
 			Style: gcss.InitialStyle(),
 		}
+		col := 0
 		for ci, cell := range row.Cells {
 			span := cell.GridSpan
 			if span < 1 {
 				span = 1
 			}
+			gridCol := col
+			col += span
 			if cell.VMerge == docx.VMergeContinue {
 				// Covered by the restart cell's RowSpan; drop it.
 				continue
 			}
+			rowSpan := rowSpans[cellKey{ri, ci}]
+			cf := tf.Cell(ri, gridCol, rowSpan, span, cell.Props)
 			cellBox := &lcssbox.Box{
 				Kind: lcssbox.BoxBlock, Display: lcssbox.DisplayTableCell, Formatting: lcssbox.BlockFC,
-				Style:   cellStyle(cell.Props, r.Logf),
+				Style:   cellStyle(cf.Props, r.Logf),
 				ColSpan: span,
-				RowSpan: rowSpans[cellKey{ri, ci}],
+				RowSpan: rowSpan,
 			}
 			// A w:tblHeader row's cells carry the bold flag on the CELL box — the
 			// signal the conversion writers' header detection reads (rendering is
@@ -44,7 +51,7 @@ func lowerTable(tb *docx.Table, r *style.Resolver, num *docx.Numbering, rels map
 			if row.Props.IsHeader {
 				cellBox.Style.Bold = true
 			}
-			cellBox.Children = lowerBlocks(cell.Blocks, r, num, rels, newListCounter(), pn)
+			cellBox.Children = lowerBlocks(cell.Blocks, r.WithTableLayer(cf.Para, cf.Run), num, rels, newListCounter(), pn)
 			rowBox.Children = append(rowBox.Children, cellBox)
 		}
 		table.Children = append(table.Children, rowBox)
@@ -86,10 +93,12 @@ func computeRowSpans(tb *docx.Table) map[cellKey]int {
 	return spans
 }
 
-// tableStyle maps table-level props onto a block ComputedStyle: width (dxa ->
-// pt), border-collapse (DOCX tables collapse borders like Word's default grid),
-// the four table borders, and background shading.
-func tableStyle(p docx.TableProps, grid []docx.Twips, logf func(string, ...any)) gcss.ComputedStyle {
+// tableStyle maps effective table-level props onto a block ComputedStyle:
+// width (dxa -> pt), alignment (w:jc, as auto margins), border-collapse (DOCX
+// tables collapse borders like Word's default grid), and background shading.
+// The table's borders are not drawn on the table box: Cell resolves them onto
+// the cells' edges, where a cell's own border can override them.
+func tableStyle(p docx.TableProps, logf func(string, ...any)) gcss.ComputedStyle {
 	cs := gcss.InitialStyle()
 	cs.Display = "table"
 	cs.BorderCollapse = "collapse"
@@ -99,18 +108,27 @@ func tableStyle(p docx.TableProps, grid []docx.Twips, logf func(string, ...any))
 	case p.WidthPct > 0:
 		cs.Width = gcss.Length{Value: float64(p.WidthPct) / 50, Unit: gcss.UnitPercent}
 	}
-	applyBorders(&cs, p.Borders, logf)
+	auto := gcss.Length{Unit: gcss.UnitAuto}
+	switch p.Justify {
+	case docx.JustifyCenter:
+		cs.MarginLeft, cs.MarginRight = auto, auto
+	case docx.JustifyRight:
+		cs.MarginLeft = auto
+	}
 	if c, ok, _ := p.Shading.Effective(); ok {
 		cs.BackgroundColor = c
 	}
 	return cs
 }
 
-// cellStyle maps cell props onto a block ComputedStyle: width, vertical-align,
-// borders, and shading.
+// cellStyle maps effective cell props onto a block ComputedStyle: width,
+// vertical-align, the four resolved border edges, shading, and the cell
+// margins as padding inside that width.
 func cellStyle(p docx.CellProps, logf func(string, ...any)) gcss.ComputedStyle {
 	cs := gcss.InitialStyle()
 	cs.Display = "table-cell"
+	// A w:tcW is the cell's whole width, its margins included.
+	cs.BoxSizing = "border-box"
 	if p.WidthDxa > 0 {
 		cs.Width = pt(p.WidthDxa.Points())
 	}
@@ -119,6 +137,9 @@ func cellStyle(p docx.CellProps, logf func(string, ...any)) gcss.ComputedStyle {
 	if c, ok, _ := p.Shading.Effective(); ok {
 		cs.BackgroundColor = c
 	}
+	m := p.Margins
+	cs.PaddingTop, cs.PaddingRight = pt(m.Top.Points()), pt(m.Right.Points())
+	cs.PaddingBottom, cs.PaddingLeft = pt(m.Bottom.Points()), pt(m.Left.Points())
 	return cs
 }
 

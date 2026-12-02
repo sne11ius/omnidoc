@@ -900,6 +900,25 @@ bullet's design rationale is in its PR:
   after. Before, `auto` multiplied a 16pt default font size (the paragraph box never got the run's
   size) and "single" was the glyph extent × 1.15, so a 10pt line was 16–16.5pt instead of 11.5pt.
   The paragraph mark's own `w:rPr` is not modelled, so an empty paragraph takes the style's font.
+  reopens the box (BACKLOG M6).
+- **Table styles** (`pkg/internal/style/table.go`, `docx-table-style` golden): a table's
+  `w:tblStyle` (or the document's default table style) formats it through the `basedOn` chain — the
+  style's `w:tblPr` (borders including `insideH`/`insideV`, cell margins, shading, alignment, band
+  sizes), `w:tcPr`, and `w:pPr`/`w:rPr`, then its `w:tblStylePr` conditional formats for the cells
+  each selects under `w:tblLook` (attribute form or the older hex `w:val`; absent means Word's
+  `04A0`: header row, first column, row bands). Precedence, lowest first: whole table, column
+  bands, row bands, first/last column, first/last row, corner cells; bands count from the first
+  row after a header row, in bands of `tblStyleRowBandSize` rows (default 1, per the spec). Cell
+  content cascades document defaults → table style and its formats → paragraph style → direct
+  formatting. Each cell edge resolves to the cell's own border, else its formats' inside border,
+  else the table's outer or inside border, so a cell can remove a table border; the table box
+  itself draws none. Cell margins (`w:tcMar` over `w:tblCellMar`, else Word's built-in 108 twips
+  left and right) become padding inside the cell's width, as `w:tcW` includes them. Table
+  alignment (`w:jc`) is honoured. A table style that does not exist is logged and ignored. Not
+  modeled, so dropped silently at parse (no logger on that path): a conditional format's own
+  `w:tblPr`/`w:trPr`, a table style's `w:trPr`, `w:tblInd`, and percentage cell margins. Inside
+  borders set by a conditional format apply to every inner edge of the cells it selects, not only
+  to edges between two of them.
 
 **HTML/DOCX → PDF writer** (`pkg/internal/pdfwrite`, `WritePDF`):
 
