@@ -371,3 +371,17 @@ func TestSplitTableHonoursRowBreakAfterAvoid(t *testing.T) {
 		t.Errorf("an all-avoid table split with head %v, want row 1 kept on the page", res.head)
 	}
 }
+
+// TestSplitTableNeverStrandsTheHeader: when only the header rows would fit above
+// the break, the table moves whole to the next page instead of leaving its header
+// alone at the foot of this one; with a body row above the break it splits as usual.
+func TestSplitTableNeverStrandsTheHeader(t *testing.T) {
+	tbl := makeTable(0, 20, 6)
+	tbl.HeaderBottom = 20 // row 0 is the header
+	if res := splitTableForPage(tbl, 35); res.head != nil || res.tail != tbl {
+		t.Errorf("a break right after the header split the table (head %v); want it moved whole", res.head)
+	}
+	if res := splitTableForPage(tbl, 45); res.head == nil || res.head.H != 40 {
+		t.Errorf("a break after the first body row: head %v, want header plus one row (H 40)", res.head)
+	}
+}
