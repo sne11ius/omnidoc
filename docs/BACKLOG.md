@@ -12,7 +12,7 @@ Status legend: ☐ open · ◐ in progress.
 
 ## Where it stands
 
-**47 open · 2 in progress**, audited against the code on 2026-09-01 (see below). The engine is
+**48 open · 2 in progress**, audited against the code on 2026-09-01 (see below). The engine is
 feature-complete across its stated scope; what remains is a long tail of approximations, each
 degrading gracefully — and, where a degradation changes rendering, saying so in the log.
 
@@ -200,6 +200,21 @@ trusting any entry that has aged** — grep for the claimed symptom first.
   picture is ignored; `w:pgNumType` `w:fmt` values beyond decimal, Roman, letter, `numberInDash`
   and `decimalZero` show decimal. The language-dependent ones (`Ordinal`, `CardText`, `OrdText`)
   need the run's `w:lang`. Silent: the DOCX path has no logger.
+- ☐ **M9. Tab stop gaps.** *Small–medium each.* Tab stops ship (FEATURES.md, "Tab stops"); these
+  cases still fall back:
+  - `w:ptab` (absolute position tab, which newer Word writes in headers and footers to align to
+    the margin or indent) is not parsed, so it is dropped. It needs a run-level model element and
+    a stop that the tab carries itself rather than the paragraph.
+  - A `bar` stop draws a vertical rule at its position in Word; it is skipped.
+  - A list number's suffix tab (`w:suff`, default tab) is lowered as a space after the marker,
+    so the item text does not align on the hanging indent's stop.
+  - RTL paragraphs keep CSS tab-size columns: their stops run from the right edge.
+  - Intrinsic sizing (`measureContent`, used by auto table columns, shrink-to-fit boxes) measures
+    a tab at its CSS tab-size width, not at its stop.
+  - A decimal stop aligns the first `.`, else the first `,`, rather than the separator of the
+    run's language (`w:lang` is not modeled).
+  - A centered or right-aligned paragraph shifts its tabbed text with the line; Word keeps the
+    stops fixed.
 
 ## XLSX editor
 

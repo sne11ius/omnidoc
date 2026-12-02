@@ -198,7 +198,9 @@ func lowerParagraph(p *docx.Paragraph, r *style.Resolver, rels map[string]docx.R
 					continue
 				}
 				er := r.EffectiveRun(p.Props, run.Props)
-				cur.Children = append(cur.Children, linkTextBox(run.Text, er, cur.Style, href))
+				cur.Children = append(cur.Children, splitTabs(run.Text, func(s string) *lcssbox.Box {
+					return linkTextBox(s, er, cur.Style, href)
+				})...)
 			}
 			continue
 		}
@@ -247,7 +249,9 @@ func lowerParagraph(p *docx.Paragraph, r *style.Resolver, rels map[string]docx.R
 			continue
 		}
 		er := r.EffectiveRun(p.Props, run.Props)
-		cur.Children = append(cur.Children, runTextBox(run.Text, er, cur.Style))
+		cur.Children = append(cur.Children, splitTabs(run.Text, func(s string) *lcssbox.Box {
+			return runTextBox(s, er, cur.Style)
+		})...)
 	}
 	for _, f := range fields.flush() {
 		addField(f)
@@ -331,6 +335,7 @@ func paragraphStyle(eff style.EffectiveParagraph) gcss.ComputedStyle {
 	cs.MarginLeft = pt(eff.IndentLeftPt)
 	cs.MarginRight = pt(eff.IndentRightPt)
 	cs.TextIndent = pt(eff.FirstLinePt) // negative = hanging
+	cs.TabStops = tabStops(eff)
 	applyLineHeight(&cs, eff)
 	return cs
 }

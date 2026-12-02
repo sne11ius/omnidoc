@@ -121,3 +121,39 @@ func TestDefaultsWhenNoStyles(t *testing.T) {
 		t.Errorf("default color = %v, want opaque black", eff.Color)
 	}
 }
+
+// TestTabStopsCascade pins how tab stops combine down the cascade: a style adds
+// to its basedOn parent's stops, a level's stop at an inherited position replaces
+// it, a "clear" removes it, and the default tab stop comes from the document.
+func TestTabStopsCascade(t *testing.T) {
+	ts := func(pos int, align, leader string) docx.TabStop {
+		return docx.TabStop{PosTwips: docx.Twips(pos), Align: align, Leader: leader}
+	}
+	d := &docx.Document{
+		DefaultTabStop: 708,
+		Styles: &docx.Styles{ByID: map[string]*docx.Style{
+			"Base": {ID: "Base", Type: "paragraph", Para: docx.ParagraphProps{TabStops: []docx.TabStop{
+				ts(4536, "center", ""), ts(9072, "right", "")}}},
+			"TOC": {ID: "TOC", Type: "paragraph", BasedOn: "Base", Para: docx.ParagraphProps{TabStops: []docx.TabStop{
+				ts(9072, "right", "dot"), ts(2000, "left", "")}}},
+		}},
+	}
+	r := NewResolver(d, nil)
+	eff := r.EffectiveParagraph(docx.ParagraphProps{StyleID: "TOC", TabStops: []docx.TabStop{
+		ts(4536, "clear", ""), ts(3000, "decimal", "")}})
+	want := []docx.TabStop{ts(2000, "left", ""), ts(3000, "decimal", ""), ts(9072, "right", "dot")}
+	if len(eff.TabStops) != len(want) {
+		t.Fatalf("stops = %+v, want %+v", eff.TabStops, want)
+	}
+	for i := range want {
+		if eff.TabStops[i] != want[i] {
+			t.Errorf("stop %d = %+v, want %+v", i, eff.TabStops[i], want[i])
+		}
+	}
+	if eff.DefaultTabPt != 35.4 {
+		t.Errorf("default tab = %vpt, want 35.4", eff.DefaultTabPt)
+	}
+	if got := NewResolver(&docx.Document{}, nil).EffectiveParagraph(docx.ParagraphProps{}).DefaultTabPt; got != 36 {
+		t.Errorf("unset default tab = %vpt, want Word's 36", got)
+	}
+}
