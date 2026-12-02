@@ -935,6 +935,16 @@ bullet's design rationale is in its PR:
   between paragraphs (body- or table-level `w:bookmarkStart`) are not read, so a link to one is
   dropped (logged); and destinations are not exported as a `/Dests` name tree, so another document
   cannot open `file.pdf#name`. A document without links is byte-identical to before.
+- **Document information from DOCX**: a DOCX's core properties (`docProps/core.xml`) become the
+  PDF's `/Info` — `dc:title` → `/Title`, `dc:subject` → `/Subject`, `dc:creator` → `/Author`,
+  `cp:keywords` → `/Keywords`, `dcterms:created`/`modified` → `/CreationDate`/`/ModDate` (PDF date
+  strings with their zone) — and the document language (`dc:language`, else the docDefaults'
+  `w:lang`) becomes the catalog's `/Lang`. `PDFOptions.Title`, when set, wins over the document's
+  title. Whenever there is a title, `/ViewerPreferences /DisplayDocTitle true` makes viewers show
+  it instead of the file name. A malformed core-properties part is ignored silently (the DOCX
+  parser has no logger); a date that is neither a full W3CDTF date-time with zone nor a bare date
+  reads as unset. HTML input does not supply metadata yet: its `<title>` and `lang` are not read.
+  No XMP metadata stream is written.
 
 **Any → SVG writer** (`pkg/internal/svgwrite`, `WriteSVG`, CLI `convert <in> <out>.svg`):
 

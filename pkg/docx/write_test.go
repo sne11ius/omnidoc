@@ -9,6 +9,7 @@ import (
 	"math/rand"
 	"reflect"
 	"testing"
+	"time"
 )
 
 // mustRoundTrip writes doc, reopens it, and returns the reparsed document.
@@ -242,6 +243,18 @@ var modelCore = []modelFixture{
 			ParaChild{BookmarkEnd: &BookmarkMark{ID: 0}},
 			ParaChild{Hyperlink: &Hyperlink{Anchor: "_Toc1", Runs: []Run{{Text: "see A.5"}}}},
 		)}}
+	}},
+	{"core-properties", func() *Document {
+		return &Document{
+			Core: &CoreProperties{
+				Title: "Geschäftsbericht <Entwurf> & Anhang", Subject: "Bäckerei Muster GmbH", Creator: "Muster Verlag",
+				Keywords: "Finanzen; Planung", Language: "de-DE",
+				Created:  time.Date(2026, 12, 1, 10, 30, 0, 0, time.UTC),
+				Modified: time.Date(2026, 12, 2, 8, 0, 0, 0, time.UTC),
+			},
+			Styles: &Styles{DocDefaultRun: RunProps{Lang: "de-DE"}, ByID: map[string]*Style{}},
+			Body:   []Block{paraOf(ParagraphProps{}, textRun("english", RunProps{Lang: "en-GB"}))},
+		}
 	}},
 	{"notes", func() *Document {
 		fn := NewNotes()

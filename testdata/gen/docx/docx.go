@@ -29,6 +29,7 @@ type Builder struct {
 	extraRels    []rel             // additional document relationships
 	parts        []part            // arbitrary extra parts (headers/footers/footnotes)
 	partRels     map[string][]rel  // extra part name (under word/) -> its own relationships
+	coreXML      string            // docProps/core.xml, written with its package relationship when set
 }
 
 // rel is one extra relationship to emit into document.xml.rels.
@@ -103,6 +104,13 @@ func (b *Builder) AddPartRel(partName, id, typ, target, mode string) *Builder {
 	return b
 }
 
+// SetCoreProperties sets the package's core properties part (docProps/core.xml),
+// which Word keeps outside word/ and references from the package relationships.
+func (b *Builder) SetCoreProperties(xml string) *Builder {
+	b.coreXML = xml
+	return b
+}
+
 // Bytes serializes the package to .docx bytes. It writes the required OPC parts:
 // [Content_Types].xml, the package and document relationships, the main document,
 // and the optional styles part.
@@ -118,8 +126,16 @@ func (b *Builder) Bytes() []byte {
 		_, _ = w.Write([]byte(content))
 	}
 
-	write("[Content_Types].xml", contentTypes(b.stylesXML != "", b.numberingXML != "", len(b.media) > 0, b.parts))
-	write("_rels/.rels", rootRels)
+	parts, rels := b.parts, rootRels
+	if b.coreXML != "" {
+		rels = strings.Replace(rels, "</Relationships>",
+			`  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>
+</Relationships>`, 1)
+		parts = append(parts[:len(parts):len(parts)], part{name: "docProps/core.xml",
+			contentType: "application/vnd.openxmlformats-package.core-properties+xml", xml: b.coreXML})
+	}
+	write("[Content_Types].xml", contentTypes(b.stylesXML != "", b.numberingXML != "", len(b.media) > 0, parts))
+	write("_rels/.rels", rels)
 	write("word/_rels/document.xml.rels", docRels(b.stylesXML != "", b.numberingXML != "", b.extraRels))
 	write("word/document.xml", b.documentXML)
 	if b.stylesXML != "" {
@@ -133,7 +149,7 @@ func (b *Builder) Bytes() []byte {
 		w, _ := zw.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Deflate, Modified: fixedModTime})
 		_, _ = w.Write(b.media[name])
 	}
-	for _, p := range b.parts {
+	for _, p := range parts {
 		write(p.name, p.xml)
 		if rels, ok := b.partRels[strings.TrimPrefix(p.name, "word/")]; ok {
 			write("word/_rels/"+strings.TrimPrefix(p.name, "word/")+".rels", relsXML(rels))

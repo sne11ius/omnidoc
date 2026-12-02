@@ -8,6 +8,7 @@ import (
 	"math"
 	"runtime"
 	"sync"
+	"time"
 
 	"github.com/nathanstitt/omnidoc/pkg/internal/font"
 	"github.com/nathanstitt/omnidoc/pkg/internal/layout"
@@ -27,8 +28,13 @@ type Options struct {
 	PageHeightPt float64 // pinned page height; <= 0 = use the layout page's height
 	MarginPt     float64 // content inset when PageHeightPt is pinned (0 = none)
 	Title        string
-	Workers      int // page-render worker cap; default GOMAXPROCS if <= 0
-	Logf         func(string, ...any)
+	// Subject, Author, Keywords, Created and Modified go to /Info, Lang (a
+	// BCP 47 tag) to the catalog. Empty strings and zero times write nothing.
+	Subject, Author, Keywords string
+	Created, Modified         time.Time
+	Lang                      string
+	Workers                   int // page-render worker cap; default GOMAXPROCS if <= 0
+	Logf                      func(string, ...any)
 }
 
 // band is a vertical slice [topPt, bottomPt) of a layout page placed on one PDF
@@ -373,15 +379,57 @@ func assemble(out io.Writer, rendered []renderedPage, embed *fontEmbedder, opts 
 	if outline := writeOutline(w, collectOutline(rendered, pageRefs)); outline != 0 {
 		catalogDict["Outlines"] = outline
 	}
+	if opts.Lang != "" {
+		catalogDict["Lang"] = textString(opts.Lang)
+	}
+	if opts.Title != "" {
+		// Show the title, not the file name, in the viewer's window title: the
+		// document says what it is called (PDF/UA requires this whenever there
+		// is a title).
+		catalogDict["ViewerPreferences"] = Dict{"DisplayDocTitle": Bool(true)}
+	}
 	catalog := w.alloc()
 	w.put(catalog, catalogDict)
 	w.setRoot(catalog)
-	if opts.Title != "" {
-		info := w.alloc()
-		w.put(info, Dict{"Title": textString(opts.Title)})
-		w.setInfo(info)
+	if info := infoDict(opts); len(info) > 0 {
+		ref := w.alloc()
+		w.put(ref, info)
+		w.setInfo(ref)
 	}
 	return w.serialize(out)
+}
+
+// infoDict builds the document information dictionary (ISO 32000-1 §14.3.3) from
+// opts, empty when there is nothing to say.
+func infoDict(opts Options) Dict {
+	d := Dict{}
+	for key, v := range map[string]string{"Title": opts.Title, "Subject": opts.Subject, "Author": opts.Author, "Keywords": opts.Keywords} {
+		if v != "" {
+			d[key] = textString(v)
+		}
+	}
+	if !opts.Created.IsZero() {
+		d["CreationDate"] = pdfDate(opts.Created)
+	}
+	if !opts.Modified.IsZero() {
+		d["ModDate"] = pdfDate(opts.Modified)
+	}
+	return d
+}
+
+// pdfDate formats t as a PDF date string (ISO 32000-1 §7.9.4),
+// D:YYYYMMDDHHmmSS followed by the zone: Z for UTC, else +HH'mm' or -HH'mm'.
+func pdfDate(t time.Time) String {
+	s := t.Format("D:20060102150405")
+	_, off := t.Zone()
+	if off == 0 {
+		return String(s + "Z")
+	}
+	sign := byte('+')
+	if off < 0 {
+		sign, off = '-', -off
+	}
+	return String(fmt.Sprintf("%s%c%02d'%02d'", s, sign, off/3600, off%3600/60))
 }
 
 // yBand is a [top,bottom) vertical slice of a layout page, in page-space points.

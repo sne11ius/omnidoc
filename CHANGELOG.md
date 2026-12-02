@@ -26,6 +26,11 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   jumps to the target's page and position. Documents without links are unchanged.
 - `docx.ParaChild.BookmarkStart`/`BookmarkEnd` and `docx.BookmarkMark`: paragraph-level
   `w:bookmarkStart`/`w:bookmarkEnd` are read and written.
+- **PDF document information from DOCX.** `WritePDF` fills `/Info` (title, subject, author,
+  keywords, creation and modification dates) from a DOCX's core properties, and the catalog's
+  `/Lang` from its language. A PDF with a title asks viewers to display it (`/DisplayDocTitle`).
+- `docx.Document.Core` (`docx.CoreProperties`) and `docx.RunProps.Lang`: `docProps/core.xml` and
+  `w:lang` are read and written.
 
 ### Changed
 

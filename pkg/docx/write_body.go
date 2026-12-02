@@ -288,6 +288,9 @@ func writeRPrDepth(sb *strings.Builder, p RunProps, withChange bool) {
 	case VertAlignSubscript:
 		b.WriteString(`<w:vertAlign w:val="subscript"/>`)
 	}
+	if p.Lang != "" {
+		b.WriteString(`<w:lang w:val="` + escXMLAttr.Replace(p.Lang) + `"/>`)
+	}
 	if withChange && p.RPrChange != nil {
 		b.WriteString("<w:rPrChange")
 		writeRevAttrs(&b, p.RPrChange.Mark)

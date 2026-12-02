@@ -114,6 +114,14 @@ func parsePackage(ctx context.Context, pkg *pkgReader) (*Document, error) {
 		doc.DefaultTabStop = parseDefaultTabStop(data)
 	}
 
+	// Core properties: prefer the package relationship, fall back to the
+	// convention. They are metadata, not content, so a malformed part is
+	// ignored rather than failing the open (the parser has no logger to report
+	// it to).
+	if data, ok := pkg.part(resolveByType(pkg, "", relTypeCoreProps, "docProps/core.xml")); ok {
+		doc.Core = parseCoreProperties(data)
+	}
+
 	// Preserve customXml parts verbatim so app-specific data survives a
 	// read-modify-write cycle (Document.ExtraParts).
 	doc.ExtraParts = pkg.partsWithPrefix("customXml/")
@@ -1552,6 +1560,8 @@ func applyRPrChild(props *RunProps, e xml.StartElement) {
 	case "strike", "dstrike":
 		props.Strike = parseOnOff(wVal(e))
 		props.HasStrike = true
+	case "lang":
+		props.Lang = wVal(e)
 	case "vertAlign":
 		switch wVal(e) {
 		case "superscript":
