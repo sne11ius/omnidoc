@@ -286,6 +286,8 @@ A [call-to-action link](https://example.com) recolored with `a:link { color }`, 
 
 A [borderless link](https://example.com) with `text-decoration: none` — colored but not underlined.
 
+A link can also point inside the document, at an element's id: [the inline SVG section](#svg-context). Written to PDF, every link here becomes a clickable annotation; that one opens the page the section starts on.
+
 A `:visited` rule is parsed but never matches in a static render (no browsing history), so [this link](https://example.com) stays the unvisited style — and a bare anchor with no `href`, like this, is not a link at all.
 
 **14 / LEGACY ATTRIBUTES**

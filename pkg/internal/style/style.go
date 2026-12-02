@@ -152,6 +152,11 @@ type EffectiveParagraph struct {
 	// DefaultTabPt is the spacing of the default tab stops (w:defaultTabStop, or
 	// Word's 36pt when the document does not set it).
 	DefaultTabPt float64
+	// OutlineLvl is the resolved w:outlineLvl (0 = top level … 8; 9 = body
+	// text), valid only when HasOutlineLvl is set by the style chain or the
+	// paragraph's direct formatting.
+	OutlineLvl    int
+	HasOutlineLvl bool
 }
 
 // EffectiveRun resolves a run's character formatting: docDefaults → paragraph
@@ -230,6 +235,8 @@ func (r *Resolver) EffectiveParagraph(p docx.ParagraphProps) EffectiveParagraph 
 		PageBreakBefore: merged.PageBreakBefore,
 		TabStops:        merged.TabStops,
 		DefaultTabPt:    36,
+		OutlineLvl:      merged.OutlineLvl,
+		HasOutlineLvl:   merged.HasOutlineLvl,
 	}
 	if r.defaultTab > 0 {
 		eff.DefaultTabPt = r.defaultTab.Points()
@@ -347,6 +354,9 @@ func mergePara(base, over docx.ParagraphProps) docx.ParagraphProps {
 	}
 	if over.PageBreakBefore {
 		out.PageBreakBefore = true
+	}
+	if over.HasOutlineLvl {
+		out.OutlineLvl, out.HasOutlineLvl = over.OutlineLvl, true
 	}
 	if over.Borders != nil {
 		out.Borders = over.Borders

@@ -258,3 +258,25 @@ func runsOf(p *Paragraph) []Run {
 	}
 	return out
 }
+
+// TestParseOutlineLvl reads w:outlineLvl, keeps an explicit 0 distinct from
+// "unset", and ignores a value outside the schema's 0..9.
+func TestParseOutlineLvl(t *testing.T) {
+	doc := mustParse(t, `<?xml version="1.0"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
+<w:p><w:pPr><w:outlineLvl w:val="0"/></w:pPr><w:r><w:t>top</w:t></w:r></w:p>
+<w:p><w:pPr><w:outlineLvl w:val="9"/></w:pPr><w:r><w:t>body text</w:t></w:r></w:p>
+<w:p><w:pPr><w:outlineLvl w:val="12"/></w:pPr><w:r><w:t>invalid</w:t></w:r></w:p>
+<w:p><w:r><w:t>unset</w:t></w:r></w:p>
+</w:body></w:document>`)
+	want := []struct {
+		lvl int
+		has bool
+	}{{0, true}, {9, true}, {0, false}, {0, false}}
+	for i, w := range want {
+		p := doc.Body[i].Paragraph.Props
+		if p.OutlineLvl != w.lvl || p.HasOutlineLvl != w.has {
+			t.Errorf("paragraph %d: OutlineLvl %d (has %v), want %d (has %v)", i, p.OutlineLvl, p.HasOutlineLvl, w.lvl, w.has)
+		}
+	}
+}

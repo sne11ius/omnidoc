@@ -119,6 +119,14 @@ type ParaChild struct {
 	// expressible without a model change by splitting the link in two.
 	CommentStart *CommentMark
 	CommentEnd   *CommentMark
+	// BookmarkStart / BookmarkEnd mark a bookmark's range (w:bookmarkStart /
+	// w:bookmarkEnd): the named location a w:hyperlink w:anchor points at.
+	// Like comment markers they are position markers, and markers found inside
+	// a w:hyperlink are hoisted the same way (a start to just before the link, an
+	// end to just after). Bookmarks that sit between paragraphs (a w:body or
+	// table-level marker) are not read.
+	BookmarkStart *BookmarkMark
+	BookmarkEnd   *BookmarkMark
 }
 
 // Revision is a tracked change: a w:ins (insertion) or w:del (deletion)
@@ -152,6 +160,14 @@ const (
 // keys into Document.Comments.
 type CommentMark struct {
 	ID int
+}
+
+// BookmarkMark is a bookmark range boundary. ID (w:id) pairs a start with its
+// end; Name (w:name) is set on the start only and is what a hyperlink's Anchor
+// refers to.
+type BookmarkMark struct {
+	ID   int
+	Name string
 }
 
 // RevisionMark is a revision annotation without content of its own — a table
@@ -460,6 +476,12 @@ type ParagraphProps struct {
 	HasIndentLeft, HasIndentRight, HasFirstLine bool
 	// PageBreakBefore forces the paragraph to start a new page (w:pageBreakBefore).
 	PageBreakBefore bool
+	// OutlineLvl is the paragraph's outline level (w:outlineLvl w:val): 0 is the
+	// top level (Word's Heading 1 carries 0), 8 the deepest, and 9 explicitly
+	// marks body text. HasOutlineLvl distinguishes an explicit 0 from "unset", so
+	// a direct value can override the one a style supplies.
+	OutlineLvl    int
+	HasOutlineLvl bool
 	// Borders are the paragraph borders (w:pBdr top/left/bottom/right), or nil
 	// when unset. The between/bar edges are not modeled. Rendering ignores
 	// paragraph borders today; the field round-trips for conversion (the

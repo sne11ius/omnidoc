@@ -239,12 +239,33 @@ type Box struct {
 	// string. For HTML it is the h1..h6 tag; for DOCX it is derived from the
 	// paragraph style id (e.g. "Heading2"), clamped to 6.
 	HeadingLvl int
+	// OutlineLvl is the box's level in the document outline, 1 (top) to 9, or 0
+	// when the box is not an outline entry. Unlike the conversion annotations
+	// around it, it IS read by a backend: the PDF writer turns every such box into
+	// a bookmark. HTML sets it from h1..h6 (equal to HeadingLvl); DOCX from the
+	// paragraph's resolved w:outlineLvl, which reaches 9 levels where HeadingLvl
+	// clamps to Markdown's 6. Layout ignores it, so it never moves a pixel.
+	OutlineLvl int
 	// Href is the resolved hyperlink target for a link box (SemTag == "a"), empty
 	// otherwise. The visual tree drops link targets (a link is only blue+underline
 	// styling); this carries the URL for the conversion path. HTML reads the href
 	// attribute; DOCX resolves the hyperlink relationship id through the document's
 	// rels.
 	Href string
+
+	// Navigation facts for backends that make a document navigable (the PDF
+	// writer's link annotations). Like OutlineLvl, layout ignores them.
+
+	// IDs are the destination names that point at this box: an HTML element's
+	// id (and an <a>'s legacy name), or the DOCX bookmarks that start at this
+	// box. An in-document link (Href "#name", LinkDest) jumps to the box that
+	// carries its name.
+	IDs []string
+	// LinkDest is the in-document destination of a DOCX hyperlink (its w:anchor
+	// bookmark name), "" otherwise. It is separate from Href because Href is the
+	// conversion path's URL and a bookmark name is not one; an HTML link to
+	// "#name" keeps the fragment in Href, where it already is.
+	LinkDest string
 }
 
 // MarkerContent is a list item's resolved marker. Text is the already-formatted

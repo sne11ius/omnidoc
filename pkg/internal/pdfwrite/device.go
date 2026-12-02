@@ -53,6 +53,15 @@ type pageDevice struct {
 	pendingSoftMasks map[*image.Alpha]string
 
 	shadingLogged bool // true once a fidelity note has been logged for this device
+
+	// anchors and links collect the navigation items paint handed this device
+	// (see Anchor in outline.go, Link in links.go). navClip, navTop and navBottom bound the device-space
+	// Y range of the band this device renders: when navClip is set, an anchor
+	// outside it belongs to another band of the same layout page.
+	anchors           []navAnchor
+	links             []navLink
+	navClip           bool
+	navTop, navBottom float64
 }
 
 // clipBounds is an axis-aligned device-space rectangle in PDF points.

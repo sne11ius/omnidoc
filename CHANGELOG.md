@@ -18,10 +18,23 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   with a `Workbook` or `Book` stream, and every output format converts from it. Errors:
   `ErrNotXLS`, `ErrEncrypted`, `ErrUnsupportedVersion` (BIFF2–4), `ErrCorrupt`, `ErrTooLarge`.
 - `xlsx.DefaultColWidthFor`, the default column width for a base width and a default font.
+- **PDF document outline.** `WritePDF` writes a bookmark tree from the document's headings:
+  HTML `h1`–`h6`, DOCX paragraphs with an outline level. Documents without headings are unchanged.
+- `docx.ParagraphProps.OutlineLvl`/`HasOutlineLvl`: `w:outlineLvl` is read and written.
+- **PDF link annotations.** `WritePDF` makes hyperlinks clickable: external links as URI actions
+  (http, https, mailto, tel and ftp only), in-document links (`href="#id"`, DOCX `w:anchor`) as
+  jumps to the target's page and position. Documents without links are unchanged.
+- `docx.ParaChild.BookmarkStart`/`BookmarkEnd` and `docx.BookmarkMark`: paragraph-level
+  `w:bookmarkStart`/`w:bookmarkEnd` are read and written.
 
 ### Changed
 
 - `FormatFromMIME("application/vnd.ms-excel")` returns `FormatXLS` (it was `FormatUnknown`).
+
+### Fixed
+
+- `PDFOptions.Title` with characters outside ASCII was written as raw UTF-8 and showed as mojibake
+  in PDF readers; it is now a UTF-16BE text string.
 
 ## [1.1.2] — 2026-10-29
 

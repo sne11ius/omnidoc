@@ -69,6 +69,14 @@ type Engine struct {
 	// unit test), which the resolver treats as a fallback rather than as a zero
 	// length.
 	rootFontSizePt float64
+	// outlineOrder numbers every box of the laid-out tree that is a document-outline
+	// entry (Box.OutlineLvl > 0) in DOCUMENT order, from 1. layoutTree fills it before
+	// any box is laid out and layoutBlock copies the number onto the box's fragment,
+	// so the flattened anchor can carry it (see layout.AnchorItem.Order). A box laid
+	// out outside that tree — a running element, a margin box — has no number and so
+	// never becomes an outline entry, which keeps a running header from adding one
+	// bookmark per page.
+	outlineOrder map[*cssbox.Box]int
 }
 
 // warnOnce logs a formatted diagnostic the FIRST time it is called with key, and
@@ -168,6 +176,7 @@ func (e *Engine) layoutTree(ctx context.Context, root *cssbox.Box, viewportW flo
 	// single choke point Layout, LayoutPaged, and LayoutPagedDoc all pass
 	// through, so recording it here covers every entry point.
 	e.rootFontSizePt = root.Style.FontSizePt
+	e.outlineOrder = numberOutline(root)
 	fc := &floatContext{cbLeft: 0, cbRight: viewportW}
 	posCtx := &positionedContext{}
 	pageCB := posCBOwner{isPage: true}
@@ -430,6 +439,7 @@ func (e *Engine) layoutBlock(ctx context.Context, b *cssbox.Box, cbWidth, origin
 		DebugTag:   debugTag(b),
 	}
 	frag.Box = b
+	frag.OutlineOrder = e.outlineOrder[b]
 	// CSS filter: parsed once, here, and carried on the fragment so the flatten
 	// stage can bracket the box's subtree without re-parsing per page or per render
 	// worker. nil (the common case) leaves every unfiltered document's item stream

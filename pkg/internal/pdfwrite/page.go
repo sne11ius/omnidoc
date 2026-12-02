@@ -56,6 +56,8 @@ type renderedPage struct {
 	shadings   []pendingShading
 	extGStates []pendingExtGState
 	forms      []pendingForm
+	anchors    []navAnchor
+	links      []navLink
 	pdfW, pdfH float64
 }
 
@@ -233,6 +235,13 @@ func renderBandsParallel(ctx context.Context, bands []band, embed *fontEmbedder,
 func renderBand(b band, index int, embed *fontEmbedder, opts Options) renderedPage {
 	dev := newPageDeviceWithEmbedder(b.pdfW, b.pdfH, embed)
 	dev.logf = opts.Logf
+	// A re-fragmented page (a pinned page height) shows only [topPt, bottomPt) of
+	// its layout page, starting at the margin; a verbatim page shows all of it.
+	if opts.PageHeightPt > 0 {
+		dev.navClip = true
+		dev.navTop = b.marginPt
+		dev.navBottom = b.marginPt + (b.bottomPt - b.topPt)
+	}
 	mat := render.Translate(b.marginPt, b.marginPt-b.topPt)
 	// Deliberately plain PaintPage, NOT PaintPageWithOptions: this writer's
 	// RenderOffscreen always declines, so EVERY filter in a PDF paints unfiltered
@@ -250,6 +259,8 @@ func renderBand(b band, index int, embed *fontEmbedder, opts Options) renderedPa
 		shadings:   dev.shadings,
 		extGStates: dev.extGStates,
 		forms:      dev.forms,
+		anchors:    dev.anchors,
+		links:      dev.links,
 		pdfW:       b.pdfW,
 		pdfH:       b.pdfH,
 	}
@@ -282,7 +293,9 @@ func assemble(out io.Writer, rendered []renderedPage, embed *fontEmbedder, opts 
 	}
 
 	var kids []object
-	for _, rp := range rendered {
+	pageRefs := make([]Ref, len(rendered))
+	pageDicts := make([]Dict, len(rendered))
+	for i, rp := range rendered {
 		if rp.content == nil {
 			continue // failed/skipped band
 		}
@@ -337,23 +350,35 @@ func assemble(out io.Writer, rendered []renderedPage, embed *fontEmbedder, opts 
 		}
 
 		pageRef := w.alloc()
-		w.put(pageRef, Dict{
+		pageDict := Dict{
 			"Type":      Name("Page"),
 			"Parent":    pagesRef,
 			"MediaBox":  Array{Int(0), Int(0), Real(rp.pdfW), Real(rp.pdfH)},
 			"Contents":  contentRef,
 			"Resources": res,
-		})
+		}
+		w.put(pageRef, pageDict)
 		kids = append(kids, pageRef)
+		pageRefs[i] = pageRef
+		pageDicts[i] = pageDict
 	}
+	// Annotations are written once every page exists: an internal link can point
+	// at a later page. The page dictionaries are maps, so /Annots added here is
+	// in them when they serialize; nothing is allocated for a document without
+	// links, which keeps its object numbering, and its bytes, as they were.
+	writeLinkAnnotations(w, rendered, pageDicts, pageRefs, opts.Logf)
 
 	w.put(pagesRef, Dict{"Type": Name("Pages"), "Kids": Array(kids), "Count": Int(int64(len(kids)))})
+	catalogDict := Dict{"Type": Name("Catalog"), "Pages": pagesRef}
+	if outline := writeOutline(w, collectOutline(rendered, pageRefs)); outline != 0 {
+		catalogDict["Outlines"] = outline
+	}
 	catalog := w.alloc()
-	w.put(catalog, Dict{"Type": Name("Catalog"), "Pages": pagesRef})
+	w.put(catalog, catalogDict)
 	w.setRoot(catalog)
 	if opts.Title != "" {
 		info := w.alloc()
-		w.put(info, Dict{"Title": String(opts.Title)})
+		w.put(info, Dict{"Title": textString(opts.Title)})
 		w.setInfo(info)
 	}
 	return w.serialize(out)

@@ -88,6 +88,11 @@ type Run struct {
 	// alignment all read Glyph.Advance and so account for it with no knowledge of
 	// inline boxes. EdgeNone (the zero value) is an ordinary run.
 	InlineBoxEdge InlineEdge
+	// Nav is the run's document-navigation data — the hyperlink it belongs to and
+	// the destination names that start at it — carried opaquely onto every glyph
+	// the run produces (Glyph.Nav), like InlineBox. The shaper does nothing with it.
+	// Nil (the default) means none, so a caller that never sets it is unaffected.
+	Nav *Nav
 	// LetterSpacingPt is CSS letter-spacing in points, already resolved against this
 	// run's font size. It is added to the advance of EVERY glyph the run produces,
 	// including the last one, and may be negative (tightening). Zero — the default —
@@ -168,6 +173,26 @@ type InlineBoxStyle struct {
 	// points. With the border they set the box's leading and trailing edge advances, so
 	// text after a padded span starts past its padding rather than under it.
 	PaddingLeftPt, PaddingRightPt float64
+}
+
+// Nav is navigation data a run carries for a backend that makes a document
+// navigable (the PDF writer). Every glyph of the run points at the same Nav, so the
+// engine can tell where the run starts on a line and which glyphs a link covers.
+type Nav struct {
+	// Link is the hyperlink the run belongs to, nil when it is in none. The runs
+	// of one link share the pointer.
+	Link *Link
+	// Anchors are the destination names whose position is the run's first
+	// visible glyph (an element's id, a DOCX bookmark).
+	Anchors []string
+}
+
+// Link is a hyperlink target: an external URI as written in the source, or, when
+// URI is empty, the name of a destination in the same document ("" being the
+// document's top, as in an HTML href="#").
+type Link struct {
+	URI  string
+	Dest string
 }
 
 // InlineEdge marks an InlineBoxEdge run as a box's leading or trailing edge.
@@ -296,6 +321,9 @@ type Glyph struct {
 	// shaper does not act on it. Nil for callers that don't set Run.InlineBox (e.g.
 	// DOCX) and for text whose nearest box is the block itself.
 	InlineBox *InlineBoxStyle
+	// Nav carries the run's navigation data onto the glyph (see Run.Nav). The
+	// shaper does not act on it.
+	Nav *Nav
 	// Edge marks this glyph as an inline box's leading or trailing edge: it has no ink,
 	// and its Advance is the box's padding+border on that side. EdgeNone (the zero
 	// value) is an ordinary glyph.
@@ -397,7 +425,7 @@ func ShapeContext(ctx context.Context, faces *layoutfont.FaceCache, runs []Run, 
 			continue
 		}
 		if r.Atomic != nil {
-			out = append(out, Glyph{Advance: r.Atomic.WidthPt, Atomic: r.Atomic})
+			out = append(out, Glyph{Advance: r.Atomic.WidthPt, Atomic: r.Atomic, Nav: r.Nav})
 			continue
 		}
 		style := pkgfont.Style{Bold: r.Bold, Italic: r.Italic}
@@ -421,6 +449,7 @@ func ShapeContext(ctx context.Context, faces *layoutfont.FaceCache, runs []Run, 
 				DescentPt: desc * r.SizePt,
 				LineGapPt: gap * r.SizePt,
 				InlineBox: r.InlineBox,
+				Nav:       r.Nav,
 				Edge:      r.InlineBoxEdge,
 				NoWrap:    true,
 			})
@@ -467,7 +496,7 @@ func ShapeContext(ctx context.Context, faces *layoutfont.FaceCache, runs []Run, 
 		}
 		spaceAdv := spaceEm * r.SizePt
 		tabStop := tabSize * spaceAdv // width of one tab-stop interval, points
-		base := Glyph{Color: col, SizePt: r.SizePt, AscentPt: asc * r.SizePt, DescentPt: desc * r.SizePt, LineGapPt: gap * r.SizePt, NoWrap: noWrap, WordBreak: r.WordBreak, Underline: r.Underline, Strike: r.Strike, InlineBox: r.InlineBox, BaselineShiftPt: r.BaselineShiftPt, Face: face}
+		base := Glyph{Color: col, SizePt: r.SizePt, AscentPt: asc * r.SizePt, DescentPt: desc * r.SizePt, LineGapPt: gap * r.SizePt, NoWrap: noWrap, WordBreak: r.WordBreak, Underline: r.Underline, Strike: r.Strike, InlineBox: r.InlineBox, Nav: r.Nav, BaselineShiftPt: r.BaselineShiftPt, Face: face}
 		// Complex-script segments (Arabic and friends) are shaped as whole runs through
 		// harfbuzz rather than rune-at-a-time, since a letter's form depends on its
 		// neighbours. runes carries the run's text once so segments can be sliced from
