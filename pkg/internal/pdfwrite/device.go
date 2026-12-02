@@ -54,11 +54,12 @@ type pageDevice struct {
 
 	shadingLogged bool // true once a fidelity note has been logged for this device
 
-	// anchors collects the navigation items paint handed this device (see
-	// Anchor in outline.go). navClip, navTop and navBottom bound the device-space
+	// anchors and links collect the navigation items paint handed this device
+	// (see Anchor in outline.go, Link in links.go). navClip, navTop and navBottom bound the device-space
 	// Y range of the band this device renders: when navClip is set, an anchor
 	// outside it belongs to another band of the same layout page.
 	anchors           []navAnchor
+	links             []navLink
 	navClip           bool
 	navTop, navBottom float64
 }
