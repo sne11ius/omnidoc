@@ -8,7 +8,11 @@
 // fan-out without locks.
 package cssbox
 
-import "github.com/nathanstitt/omnidoc/pkg/internal/css"
+import (
+	"image/color"
+
+	"github.com/nathanstitt/omnidoc/pkg/internal/css"
+)
 
 // BoxKind is the structural role of a box.
 type BoxKind int
@@ -164,6 +168,11 @@ type ReplacedContent struct {
 	// reference; this is a read-only handle used at layout time and never mutated.
 	// Nil for every other replaced box.
 	HostParent css.Node
+	// BrokenFill is the colour a frontend wants painted over the content box when
+	// a raster image cannot be loaded or decoded (DOCX: the grey a Word-compatible
+	// renderer shows). The zero value draws the HTML fallback instead: a 1px
+	// silver frame, as Chromium does for a broken <img>.
+	BrokenFill color.RGBA
 }
 
 // InlineSVGAttr is the Attrs key under which box generation stores the
