@@ -1,6 +1,9 @@
 package docx
 
-import "image/color"
+import (
+	"image/color"
+	"time"
+)
 
 // Twips is the fundamental WordprocessingML length unit: one twentieth of a
 // point, i.e. 1/1440 inch. Page geometry, margins, indents, and paragraph
@@ -48,6 +51,9 @@ type Document struct {
 	// A comment's in-text range is marked by ParaChild.CommentStart/CommentEnd
 	// and its reference run by Run.CommentRef.
 	Comments map[int]*Comment
+	// Core holds the package's core properties (docProps/core.xml): title,
+	// author and the like. Nil when the package has none.
+	Core *CoreProperties
 	// ExtraParts holds package parts outside the modeled vocabulary that must
 	// survive a read-modify-write cycle, keyed by part name (currently every
 	// customXml/* part). The writer emits them verbatim; callers may add or
@@ -596,6 +602,11 @@ type RunProps struct {
 	// Shd is the run's background shading (w:shd in rPr) — the character-level
 	// background a textStyle backgroundColor maps to.
 	Shd Shading
+	// Lang is the run's language (w:lang w:val, a BCP 47 tag such as "de-DE"),
+	// "" when unset. On the document defaults it is the document's language.
+	// The East Asian and complex-script languages (w:eastAsia, w:bidi) are not
+	// modeled.
+	Lang string
 	// RPrChange is the tracked change of the run's properties (w:rPrChange):
 	// Previous holds the BEFORE state; this struct's own fields are the after
 	// state (what Word shows with markup off).
@@ -638,4 +649,18 @@ func defaultSection() SectionProps {
 		MarginLeft: 1440, MarginRight: 1440,
 		Header: 720, Footer: 720,
 	}
+}
+
+// CoreProperties is the package's core properties part (docProps/core.xml, the
+// metadata Word shows under File > Info). Only the properties below are modeled;
+// the rest of the part (lastModifiedBy, revision, category, ...) is not kept.
+type CoreProperties struct {
+	Title    string // dc:title
+	Subject  string // dc:subject
+	Creator  string // dc:creator, the author
+	Keywords string // cp:keywords
+	Language string // dc:language, a BCP 47 tag
+	// Created and Modified are dcterms:created / dcterms:modified. A value that is
+	// not a W3CDTF date-time reads as the zero time.
+	Created, Modified time.Time
 }
