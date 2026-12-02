@@ -201,6 +201,14 @@ const (
 	// background image and the border (it paints over the background but under
 	// the border). See pkg/layout/css's appendSelfDecorations.
 	ShadowKind
+	// AnchorKind is a navigation point, not a drawing primitive (Item.Anchor is
+	// set): the position of a box other content can jump to — today a document
+	// outline (bookmark) entry. Painters that only draw skip it; the PDF writer
+	// receives it through paint.Navigator. It rides the item stream rather than a
+	// side table on Page so every paint-time geometry change — a relative offset,
+	// a CSS transform bracket, pdfwrite's band slicing — moves it exactly as it
+	// moves a glyph at the same spot.
+	AnchorKind
 )
 
 // Item is one drawing primitive on a page. It is a small tagged union rather than
@@ -225,6 +233,30 @@ type Item struct {
 	Filter FilterItem
 	// Shadow is set when Kind is ShadowKind: one CSS box-shadow.
 	Shadow ShadowItem
+	// Anchor is set when Kind is AnchorKind. It is a pointer, unlike the other
+	// variants, because anchors are rare and Item is copied by value through every
+	// page: an inline AnchorItem would grow every glyph's item for nothing.
+	Anchor *AnchorItem
+}
+
+// AnchorItem is a navigation point in page space (points, Y-down, top-left
+// origin): where a viewer lands when it jumps to the box it came from.
+type AnchorItem struct {
+	// XPt,YPt is the destination: the source box's border-box top-left corner,
+	// which is where a browser scrolls an element into view.
+	XPt, YPt float64
+	// Level is the box's document-outline level, 1 (top) to 9; 0 means the
+	// anchor is not an outline entry.
+	Level int
+	// Title is the outline entry's text: the box's text content with
+	// whitespace collapsed.
+	Title string
+	// Order is the source box's position in document order, unique per box and
+	// starting at 1. Paint order is not document order (floats and positioned
+	// boxes paint in their own layers), so a consumer sorts entries by Order to
+	// rebuild the source sequence; and a box split across pages flattens on each
+	// page, so equal Orders are one entry, of which the first is the box's start.
+	Order int
 }
 
 // ShadowItem is one CSS `box-shadow` (CSS Backgrounds 3 §6), fully resolved to

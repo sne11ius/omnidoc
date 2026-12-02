@@ -239,7 +239,26 @@ func paintItem(dev render.Device, it *layout.Item, mat render.Matrix) {
 		paintVector(dev, &it.Vector, mat)
 	case layout.ShadowKind:
 		paintShadow(dev, &it.Shadow, mat)
+	case layout.AnchorKind:
+		if nav, ok := dev.(Navigator); ok && it.Anchor != nil {
+			x, y := mat.Apply(it.Anchor.XPt, it.Anchor.YPt)
+			nav.Anchor(*it.Anchor, x, y)
+		}
 	}
+}
+
+// Navigator is the optional Device capability that receives the display list's
+// navigation items. A navigation point has no pixels, so it is not part of
+// render.Device: a backend that only draws (the rasterizer, the SVG writer) does
+// not implement this and never sees one, and its output is unchanged by them.
+// pdfwrite implements it to build the document outline.
+//
+// The position arrives in DEVICE space, mapped through the same matrix as a glyph
+// at that spot — the page matrix composed with every enclosing CSS transform — so
+// the backend needs no knowledge of the brackets the item sat in.
+type Navigator interface {
+	// Anchor receives an AnchorKind item and its position (x, y) in device space.
+	Anchor(a layout.AnchorItem, x, y float64)
 }
 
 // paintFilterBracket paints one CSS `filter` bracket: the items of inner
