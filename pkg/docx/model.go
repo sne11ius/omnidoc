@@ -115,6 +115,14 @@ type ParaChild struct {
 	// expressible without a model change by splitting the link in two.
 	CommentStart *CommentMark
 	CommentEnd   *CommentMark
+	// BookmarkStart / BookmarkEnd mark a bookmark's range (w:bookmarkStart /
+	// w:bookmarkEnd): the named location a w:hyperlink w:anchor points at.
+	// Like comment markers they are position markers, and markers found inside
+	// a w:hyperlink are hoisted the same way (a start to just before the link, an
+	// end to just after). Bookmarks that sit between paragraphs (a w:body or
+	// table-level marker) are not read.
+	BookmarkStart *BookmarkMark
+	BookmarkEnd   *BookmarkMark
 }
 
 // Revision is a tracked change: a w:ins (insertion) or w:del (deletion)
@@ -148,6 +156,14 @@ const (
 // keys into Document.Comments.
 type CommentMark struct {
 	ID int
+}
+
+// BookmarkMark is a bookmark range boundary. ID (w:id) pairs a start with its
+// end; Name (w:name) is set on the start only and is what a hyperlink's Anchor
+// refers to.
+type BookmarkMark struct {
+	ID   int
+	Name string
 }
 
 // RevisionMark is a revision annotation without content of its own — a table

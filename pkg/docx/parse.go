@@ -642,6 +642,15 @@ func parseParaChild(dec *xml.Decoder, t xml.StartElement) ([]ParaChild, error) {
 			return nil, fmt.Errorf("%w: commentRangeEnd: %v", ErrMalformedXML, err)
 		}
 		return []ParaChild{{CommentEnd: &CommentMark{ID: id}}}, nil
+	case "bookmarkStart", "bookmarkEnd":
+		mark := parseBookmarkMark(t)
+		if err := dec.Skip(); err != nil {
+			return nil, fmt.Errorf("%w: %s: %v", ErrMalformedXML, t.Name.Local, err)
+		}
+		if t.Name.Local == "bookmarkStart" {
+			return []ParaChild{{BookmarkStart: mark}}, nil
+		}
+		return []ParaChild{{BookmarkEnd: mark}}, nil
 	case "sdt":
 		// Inline content control: transparently unwrap w:sdtContent's inline
 		// children (runs, hyperlinks, nested revisions) as if the wrapper were
@@ -1247,6 +1256,10 @@ func parseHyperlink(dec *xml.Decoder, start xml.StartElement) (h *Hyperlink, bef
 					if id, ok := wAttrInt(t, "id"); ok {
 						after = append(after, ParaChild{CommentEnd: &CommentMark{ID: id}})
 					}
+				case "bookmarkStart":
+					before = append(before, ParaChild{BookmarkStart: parseBookmarkMark(t)})
+				case "bookmarkEnd":
+					after = append(after, ParaChild{BookmarkEnd: parseBookmarkMark(t)})
 				}
 			}
 			if err := dec.Skip(); err != nil {
@@ -1258,6 +1271,13 @@ func parseHyperlink(dec *xml.Decoder, start xml.StartElement) (h *Hyperlink, bef
 			}
 		}
 	}
+}
+
+// parseBookmarkMark reads a w:bookmarkStart / w:bookmarkEnd's attributes.
+func parseBookmarkMark(e xml.StartElement) *BookmarkMark {
+	id, _ := wAttrInt(e, "id")
+	name, _ := wAttr(e, "name")
+	return &BookmarkMark{ID: id, Name: name}
 }
 
 // rNS is the officeDocument relationships namespace (the r: prefix).
