@@ -45,7 +45,9 @@ type reflowRenderer struct {
 // returns a Document ready to rasterize or convert. Layout runs once here
 // (pagination is global, so pages cannot be laid out independently);
 // rasterization then parallelizes over the precomputed pages. Of the options,
-// WithContext bounds both the parse and the layout; the HTML-specific options
+// WithContext bounds both the parse and the layout, WithLogf receives the
+// diagnostics of the style cascade, the lowering, and layout (formatting drawn
+// approximately or not at all); the HTML-specific options
 // (viewport, resource loader, media, fonts) are inert for DOCX, whose geometry
 // and media come from the package itself.
 func OpenDOCXFile(path string, opts ...OpenOption) (*Document, error) {
@@ -67,20 +69,21 @@ func OpenDOCXBytes(data []byte, opts ...OpenOption) (*Document, error) {
 	if err != nil {
 		return nil, err
 	}
-	return docxDocument(cfg.ctx, d)
+	return docxDocument(cfg.ctx, d, cfg.logf)
 }
 
 // docxDocument lowers a parsed DOCX through the style cascade into the recursive
 // cssbox tree and runs the shared CSS layout engine, wrapping the result for
 // rasterization. The DOCX section's page size and margins are carried into the CSS
 // paged engine as a synthesized @page stylesheet (docxPageSheet), reusing the exact
-// margin-inset machinery HTML uses for a real @page rule. ctx bounds the layout.
-func docxDocument(ctx context.Context, d *docx.Document) (*Document, error) {
-	resolver := style.NewResolver(d, nil)
+// margin-inset machinery HTML uses for a real @page rule. ctx bounds the layout;
+// logf (may be nil) receives degradation diagnostics.
+func docxDocument(ctx context.Context, d *docx.Document, logf func(string, ...any)) (*Document, error) {
+	resolver := style.NewResolver(d, logf)
 	root := docxcssbox.Lower(d, resolver)
 	geom := docxcssbox.Geometry(d)
 	faces := layoutfont.NewFaceCache()
-	engine := layoutcss.New(faces, docxcssbox.MediaLoader(d), nil)
+	engine := layoutcss.New(faces, docxcssbox.MediaLoader(d), logf)
 	running := docxcssbox.LowerRunning(d, resolver)
 	hasHeader := running[docxcssbox.RunningHeaderName] != nil
 	hasFooter := running[docxcssbox.RunningFooterName] != nil
