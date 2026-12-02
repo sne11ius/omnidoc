@@ -642,6 +642,8 @@ func parseParaChild(dec *xml.Decoder, t xml.StartElement) ([]ParaChild, error) {
 			return nil, fmt.Errorf("%w: commentRangeEnd: %v", ErrMalformedXML, err)
 		}
 		return []ParaChild{{CommentEnd: &CommentMark{ID: id}}}, nil
+	case "fldSimple":
+		return parseFldSimple(dec, t)
 	case "sdt":
 		// Inline content control: transparently unwrap w:sdtContent's inline
 		// children (runs, hyperlinks, nested revisions) as if the wrapper were
@@ -653,6 +655,59 @@ func parseParaChild(dec *xml.Decoder, t xml.StartElement) ([]ParaChild, error) {
 		}
 		return nil, nil
 	}
+}
+
+// parseFldSimple consumes a w:fldSimple (start is the already-read element) and
+// returns it in the complex-field shape Run.FieldChar documents: a begin delimiter
+// (carrying w:fldLock), one code run holding w:instr, a separator, the element's
+// own inline content (the stored result), and an end delimiter. One shape for both
+// field forms means every consumer, the lowering and the writer included, handles
+// fields once.
+func parseFldSimple(dec *xml.Decoder, start xml.StartElement) ([]ParaChild, error) {
+	instr, _ := wAttr(start, "instr")
+	begin := Run{FieldChar: FieldCharBegin}
+	if v, ok := wAttr(start, "fldLock"); ok {
+		begin.FieldLock = parseOnOff(v)
+	}
+	out := []ParaChild{{Run: &begin}, {Run: &Run{InstrText: instr}}, {Run: &Run{FieldChar: FieldCharSeparate}}}
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return nil, fmt.Errorf("%w: fldSimple: %v", ErrMalformedXML, err)
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			if t.Name.Space != wNS {
+				if err := dec.Skip(); err != nil {
+					return nil, fmt.Errorf("%w: fldSimple: %v", ErrMalformedXML, err)
+				}
+				continue
+			}
+			children, err := parseParaChild(dec, t)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, children...)
+		case xml.EndElement:
+			if t.Name.Local == "fldSimple" {
+				return append(out, ParaChild{Run: &Run{FieldChar: FieldCharEnd}}), nil
+			}
+		}
+	}
+}
+
+// parseFieldChar maps a w:fldChar's w:fldCharType to a FieldCharKind
+// (FieldCharNone for a missing or unknown type, which the caller drops).
+func parseFieldChar(e xml.StartElement) FieldCharKind {
+	switch v, _ := wAttr(e, "fldCharType"); v {
+	case "begin":
+		return FieldCharBegin
+	case "separate":
+		return FieldCharSeparate
+	case "end":
+		return FieldCharEnd
+	}
+	return FieldCharNone
 }
 
 // parseInlineSdt consumes an inline-level w:sdt inside a paragraph, returning the
@@ -1084,6 +1139,25 @@ func parseRun(dec *xml.Decoder) ([]Run, []*Drawing, error) {
 				if err := dec.Skip(); err != nil {
 					return nil, nil, fmt.Errorf("%w: r: %v", ErrMalformedXML, err)
 				}
+			case "fldChar":
+				flushText()
+				if kind := parseFieldChar(t); kind != FieldCharNone {
+					r := Run{Props: props, FieldChar: kind}
+					if v, ok := wAttr(t, "fldLock"); ok && kind == FieldCharBegin {
+						r.FieldLock = parseOnOff(v)
+					}
+					out = append(out, r)
+				}
+				if err := dec.Skip(); err != nil {
+					return nil, nil, fmt.Errorf("%w: r: %v", ErrMalformedXML, err)
+				}
+			case "instrText", "delInstrText":
+				flushText()
+				code, err := parseText(dec, t)
+				if err != nil {
+					return nil, nil, err
+				}
+				out = append(out, Run{Props: props, InstrText: code})
 			case "separator", "continuationSeparator":
 				// The two reserved separator notes (footnote/endnote ids -1 and 0)
 				// carry a <w:separator/> / <w:continuationSeparator/> in place of text.
@@ -1924,6 +1998,11 @@ func parseSectPr(dec *xml.Decoder) (SectionProps, error) {
 					}
 				case "pgMar":
 					applyPgMar(&sect, t)
+				case "pgNumType":
+					if v, ok := wAttrInt(t, "start"); ok {
+						sect.PgNumStart, sect.HasPgNumStart = v, true
+					}
+					sect.PgNumFmt, _ = wAttr(t, "fmt")
 				case "headerReference":
 					if typ, _ := wAttr(t, "type"); typ == "default" || typ == "" {
 						if id, ok := rAttr(t, "id"); ok {
