@@ -117,6 +117,13 @@ var Core = []CoreFixture{
 		Build: outlineDocx,
 	},
 	{
+		Name: "links",
+		Desc: "internal hyperlinks (w:anchor) to bookmarks on a heading, inside a paragraph, and " +
+			"on the next page; an external hyperlink long enough to wrap; and a link to a missing bookmark",
+		Pages: 2,
+		Build: linksDocx,
+	},
+	{
 		Name: "model-specimen",
 		Desc: "a document CONSTRUCTED through the public pkg/docx model and serialized with " +
 			"docx.Bytes — the writer-first consumer path — sampling styles, emphasis, shading, " +
@@ -534,3 +541,29 @@ const outlineStyles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
     <w:rPr><w:i/><w:sz w:val="28"/></w:rPr>
   </w:style>
 </w:styles>`
+
+// linksDocx is the link-annotation fixture: every way a DOCX link is written —
+// an internal w:anchor to a bookmark (on a heading, in mid-paragraph, on a later
+// page), an external r:id link that wraps over two lines, and an anchor naming no
+// bookmark, which must render as plain link text with no annotation.
+func linksDocx() []byte {
+	r := func(text string) string { return `<w:r><w:t xml:space="preserve">` + text + "</w:t></w:r>" }
+	anchor := func(name, text string) string {
+		return `<w:hyperlink w:anchor="` + name + `">` + r(text) + "</w:hyperlink>"
+	}
+	mark := func(id, name string) string { return `<w:bookmarkStart w:id="` + id + `" w:name="` + name + `"/>` }
+	end := func(id string) string { return `<w:bookmarkEnd w:id="` + id + `"/>` }
+	doc := docOpenR +
+		`<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>` + mark("0", "_Toc1") + r("Ergebnis") + end("0") + `</w:p>` +
+		"<w:p>" + r("See ") + anchor("_Ref_A5", "Anhang A.5") + r(", the ") + anchor("satz", "marked sentence") +
+		r(" and ") + anchor("fehlt", "a missing bookmark") + r(".") + "</w:p>" +
+		"<w:p>" + r("Read the ") + `<w:hyperlink r:id="rId20">` + r("guidance published by the data protection authority, which is long enough to wrap onto a second line") + "</w:hyperlink>" + r(".") + "</w:p>" +
+		"<w:p>" + r("Some text before ") + mark("1", "satz") + r("the marked sentence") + end("1") + r(" in the middle of a paragraph.") + "</w:p>" +
+		`<w:p><w:r><w:br w:type="page"/></w:r></w:p>` +
+		`<w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr>` + mark("2", "_Ref_A5") + r("Anhang A.5") + end("2") + `</w:p>` +
+		"<w:p>" + r("Back to the ") + anchor("_Toc1", "result") + r(".") + "</w:p>" +
+		docClose
+	return New().SetDocument(doc).SetStyles(outlineStyles).
+		AddRel("rId20", relHyperlink, "https://www.bfdi.bund.de/DE/Home/home_node.html", "External").
+		Bytes()
+}

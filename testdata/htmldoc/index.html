@@ -466,6 +466,10 @@ newline is kept.</p>
     <p>A <a class="bare" href="https://example.com">borderless link</a> with
       <code>text-decoration: none</code> &mdash; colored but not underlined.</p>
 
+    <p>A link can also point inside the document, at an element's id:
+      <a href="#svg-context">the inline&nbsp;SVG section</a>. Written to PDF, every link
+      here becomes a clickable annotation; that one opens the page the section starts on.</p>
+
     <p class="caption">A <code>:visited</code> rule is parsed but never matches in a
       static render (no browsing history), so
       <a class="seen" href="https://example.com">this link</a> stays the unvisited
@@ -1388,7 +1392,7 @@ newline is kept.</p>
 
   <section class="section break">
     <span class="kicker">34 / INLINE SVG &amp; THE HOST CASCADE</span>
-    <h2>The page's CSS reaches inside inline <code>&lt;svg&gt;</code></h2>
+    <h2 id="svg-context">The page's CSS reaches inside inline <code>&lt;svg&gt;</code></h2>
     <p class="lede">An inline <code>&lt;svg&gt;</code> is part of the host document, so a
       rule in the page's stylesheet styles its children. It previously did not: the
       subtree was re-serialized to markup and re-parsed as a <em>standalone</em>
