@@ -185,6 +185,13 @@ type Box struct {
 
 	// Text is set only for Kind == BoxText.
 	Text string
+	// PageText, when set on a BoxText inside a running element (CSS GCPM
+	// position: running(), painted by an @page margin box), computes the box's
+	// text for each page the element is painted on, from the 1-based page number
+	// and the document's page count. Text is what the box shows wherever no page
+	// is known: in normal flow and in the conversion writers. DOCX header and
+	// footer page-number fields (PAGE, NUMPAGES) lower to it.
+	PageText func(page, pages int) string
 	// Replaced is set only for Kind == BoxReplaced.
 	Replaced *ReplacedContent
 

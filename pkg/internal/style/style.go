@@ -14,6 +14,7 @@ package style
 
 import (
 	"image/color"
+	"sort"
 
 	"github.com/nathanstitt/omnidoc/pkg/docx"
 )
@@ -30,6 +31,8 @@ type Resolver struct {
 	// EffectiveRun/EffectiveParagraph do no chain walking.
 	mergedRun  map[string]docx.RunProps
 	mergedPara map[string]docx.ParagraphProps
+
+	defaultTab docx.Twips // w:defaultTabStop, 0 = unspecified
 }
 
 // defaults applied when the document supplies neither a value nor a style: 11pt
@@ -51,6 +54,7 @@ func NewResolver(d *docx.Document, logf func(string, ...any)) *Resolver {
 		logf:       logf,
 		mergedRun:  map[string]docx.RunProps{},
 		mergedPara: map[string]docx.ParagraphProps{},
+		defaultTab: d.DefaultTabStop,
 	}
 	if r.styles != nil {
 		for id := range r.styles.ByID {
@@ -140,6 +144,14 @@ type EffectiveParagraph struct {
 	IndentRightPt   float64
 	FirstLinePt     float64
 	PageBreakBefore bool
+	// TabStops are the paragraph's custom tab stops, combined down the cascade
+	// (docDefaults, the style chain, direct formatting): a level's stop replaces an
+	// inherited one at the same position, and its "clear" removes it. Sorted by
+	// position; no "clear" entries remain.
+	TabStops []docx.TabStop
+	// DefaultTabPt is the spacing of the default tab stops (w:defaultTabStop, or
+	// Word's 36pt when the document does not set it).
+	DefaultTabPt float64
 }
 
 // EffectiveRun resolves a run's character formatting: docDefaults → paragraph
@@ -216,6 +228,11 @@ func (r *Resolver) EffectiveParagraph(p docx.ParagraphProps) EffectiveParagraph 
 	eff := EffectiveParagraph{
 		Justify:         merged.Justify,
 		PageBreakBefore: merged.PageBreakBefore,
+		TabStops:        merged.TabStops,
+		DefaultTabPt:    36,
+	}
+	if r.defaultTab > 0 {
+		eff.DefaultTabPt = r.defaultTab.Points()
 	}
 	if merged.HasSpacingBefore {
 		eff.SpaceBeforePt = docx.Twips(merged.SpacingBefore).Points()
@@ -334,5 +351,33 @@ func mergePara(base, over docx.ParagraphProps) docx.ParagraphProps {
 	if over.Borders != nil {
 		out.Borders = over.Borders
 	}
+	out.TabStops = mergeTabStops(base.TabStops, over.TabStops)
+	return out
+}
+
+// mergeTabStops layers over's tab stops on base's (ECMA-376 §17.3.1.38): a stop
+// in over replaces base's stop at the same position, and an over "clear" removes
+// it. The result is sorted by position and holds no "clear" entries, so it reads
+// as the stops in effect. base is returned as is when over sets none.
+func mergeTabStops(base, over []docx.TabStop) []docx.TabStop {
+	if len(over) == 0 {
+		return base
+	}
+	at := map[docx.Twips]bool{}
+	for _, o := range over {
+		at[o.PosTwips] = true
+	}
+	out := make([]docx.TabStop, 0, len(base)+len(over))
+	for _, b := range base {
+		if !at[b.PosTwips] {
+			out = append(out, b)
+		}
+	}
+	for _, o := range over {
+		if o.Align != "clear" {
+			out = append(out, o)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].PosTwips < out[j].PosTwips })
 	return out
 }

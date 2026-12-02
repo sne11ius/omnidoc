@@ -12,7 +12,7 @@ Status legend: ☐ open · ◐ in progress.
 
 ## Where it stands
 
-**43 open · 2 in progress**, audited against the code on 2026-09-01 (see below). The engine is
+**48 open · 2 in progress**, audited against the code on 2026-09-01 (see below). The engine is
 feature-complete across its stated scope; what remains is a long tail of approximations, each
 degrading gracefully — and, where a degradation changes rendering, saying so in the log.
 
@@ -179,6 +179,42 @@ trusting any entry that has aged** — grep for the claimed symptom first.
 - ☐ **M5. Embedded fonts** — de-obfuscate `word/fonts/*`, which also fixes bold/italic. *Medium.* DOCX
   additionally resolves bundled-only today: the `OSFontProvider` seam exists and the HTML and PDF
   backends install it, but `docxDocument` (`reflow_backend.go`) does not.
+- ☐ **M6. Page-number fields in the body.** *Medium–large, architectural: open an issue first.*
+  `PAGE`/`NUMPAGES`/`SECTIONPAGES` in the body keep their stored result (only the header and footer
+  recompute them, `cssbox/field.go`). The body is laid out once and pagination then moves finished
+  fragments, so no text can depend on the page it lands on, and a glyph does not know its source
+  box. Proposed: lower body page fields with `PageText` as in a footer; have `LayoutPagedDoc` lay
+  out, record the page each `PageText` box landed on (block fragments carry `Box`; lines would
+  need a source-box reference per glyph run), lay out again with the text resolved, and repeat
+  until the page assignment is stable, with a small cap (a wider number can move a line). Only
+  documents with a body page field pay the extra pass; `NUMPAGES` alone needs just the first
+  pass's page count.
+- ☐ **M7. Per-section pagination for headers, footers and page numbers.** *Medium.* Every page
+  paints the last section's default header and footer; first-page (`w:titlePg`) and even-page
+  variants and other sections' headers are not used. Page numbering follows from that: the first
+  section's `w:pgNumType` start numbers the whole document, a later restart is ignored, the last
+  section's `w:fmt` applies everywhere, and `SECTIONPAGES` equals `NUMPAGES`. Needs the section of
+  each page (section breaks are not lowered today) and a per-page choice of running element.
+- ☐ **M8. Unimplemented page-number formats.** *Small.* `\* CardText`, `OrdText`, `Ordinal`,
+  `DollarText`, `Hex`, `CIRCLENUM` and the East Asian formats show Arabic digits; a `\#` numeric
+  picture is ignored; `w:pgNumType` `w:fmt` values beyond decimal, Roman, letter, `numberInDash`
+  and `decimalZero` show decimal. The language-dependent ones (`Ordinal`, `CardText`, `OrdText`)
+  need the run's `w:lang`. Silent: the DOCX path has no logger.
+- ☐ **M9. Tab stop gaps.** *Small–medium each.* Tab stops ship (FEATURES.md, "Tab stops"); these
+  cases still fall back:
+  - `w:ptab` (absolute position tab, which newer Word writes in headers and footers to align to
+    the margin or indent) is not parsed, so it is dropped. It needs a run-level model element and
+    a stop that the tab carries itself rather than the paragraph.
+  - A `bar` stop draws a vertical rule at its position in Word; it is skipped.
+  - A list number's suffix tab (`w:suff`, default tab) is lowered as a space after the marker,
+    so the item text does not align on the hanging indent's stop.
+  - RTL paragraphs keep CSS tab-size columns: their stops run from the right edge.
+  - Intrinsic sizing (`measureContent`, used by auto table columns, shrink-to-fit boxes) measures
+    a tab at its CSS tab-size width, not at its stop.
+  - A decimal stop aligns the first `.`, else the first `,`, rather than the separator of the
+    run's language (`w:lang` is not modeled).
+  - A centered or right-aligned paragraph shifts its tabbed text with the line; Word keeps the
+    stops fixed.
 
 ## XLSX editor
 
@@ -232,3 +268,10 @@ trusting any entry that has aged** — grep for the claimed symptom first.
   at a child boundary (`splitMixedBlock`, `fragmentpage.go`) ignores it, and the UA sheet (`html/ua.go`) sets
   no `break-after: avoid` on `h1`–`h6`. So a heading inside a section can end a page alone (showcase
   §38 "The block control"). Needs the avoid chain in the mixed-block splitter and a heading default.
+- ☐ **N9. `counter(page)` and `counter(pages)` inside a running element.** *Small.* Generated
+  content in a `position: running()` element resolves at box generation, before pagination, so a
+  footer built as `<div style="position: running(f)"><span style="content: counter(page)">`
+  shows "0" on every page. `cssbox.Box.PageText` now carries page-dependent text into a running
+  element; `resolveCounters` (`counters.go`) would give the synthetic counter text box a
+  `PageText` that formats the page number with the counter style. Margin-box `content` itself
+  already resolves both counters.

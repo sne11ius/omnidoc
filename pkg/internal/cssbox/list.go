@@ -46,7 +46,7 @@ func (c *listCounter) next(numID, ilvl, start int) int {
 // <ul>/<ol>, which the conversion writers' container/nesting detection expects.
 // Containers are layout-neutral wrappers (CSS initial values, display:block, no
 // spacing), so rendering is unchanged: items keep their own indent margins.
-func lowerListRun(blocks []docx.Block, r *style.Resolver, num *docx.Numbering, rels map[string]docx.Relationship, ctr *listCounter) *lcssbox.Box {
+func lowerListRun(blocks []docx.Block, r *style.Resolver, num *docx.Numbering, rels map[string]docx.Relationship, ctr *listCounter, pn *pageNumbering) *lcssbox.Box {
 	newContainer := func() *lcssbox.Box {
 		cs := gcss.InitialStyle()
 		cs.Display = "block"
@@ -77,7 +77,7 @@ func lowerListRun(blocks []docx.Block, r *style.Resolver, num *docx.Numbering, r
 			}
 			stack = append(stack, sub)
 		}
-		items := lowerListParagraph(p, r, num, rels, ctr)
+		items := lowerListParagraph(p, r, num, rels, ctr, pn)
 		stack[lvl].Children = append(stack[lvl].Children, items...)
 	}
 	return root
@@ -93,8 +93,8 @@ func lowerListRun(blocks []docx.Block, r *style.Resolver, num *docx.Numbering, r
 // prepending a counter text box. So we mirror that here: after recording the marker
 // on the box, we prepend the marker string as a leading inline text box on the first
 // block so it actually renders in front of the item content.
-func lowerListParagraph(p *docx.Paragraph, r *style.Resolver, num *docx.Numbering, rels map[string]docx.Relationship, ctr *listCounter) []*lcssbox.Box {
-	blocks := lowerParagraph(p, r, rels)
+func lowerListParagraph(p *docx.Paragraph, r *style.Resolver, num *docx.Numbering, rels map[string]docx.Relationship, ctr *listCounter, pn *pageNumbering) []*lcssbox.Box {
+	blocks := lowerParagraph(p, r, rels, pn)
 	if len(blocks) == 0 {
 		return blocks
 	}

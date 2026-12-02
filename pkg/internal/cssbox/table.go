@@ -14,7 +14,7 @@ import (
 // DisplayTableCell boxes carrying ColSpan (w:gridSpan) and RowSpan (derived from
 // w:vMerge). Cell content lowers recursively via lowerBlocks. Borders, shading,
 // and width map onto the table/cell ComputedStyle.
-func lowerTable(tb *docx.Table, r *style.Resolver, num *docx.Numbering, rels map[string]docx.Relationship) *lcssbox.Box {
+func lowerTable(tb *docx.Table, r *style.Resolver, num *docx.Numbering, rels map[string]docx.Relationship, pn *pageNumbering) *lcssbox.Box {
 	table := &lcssbox.Box{
 		Kind: lcssbox.BoxBlock, Display: lcssbox.DisplayTable, Formatting: lcssbox.TableFC,
 		Style: tableStyle(tb.Props, tb.Grid),
@@ -46,7 +46,7 @@ func lowerTable(tb *docx.Table, r *style.Resolver, num *docx.Numbering, rels map
 			if row.Props.IsHeader {
 				cellBox.Style.Bold = true
 			}
-			cellBox.Children = lowerBlocks(cell.Blocks, r, num, rels, newListCounter())
+			cellBox.Children = lowerBlocks(cell.Blocks, r, num, rels, newListCounter(), pn)
 			rowBox.Children = append(rowBox.Children, cellBox)
 		}
 		table.Children = append(table.Children, rowBox)

@@ -38,6 +38,10 @@ type Document struct {
 	Footers map[string]*HeaderFooter
 	// Footnotes holds the parsed word/footnotes.xml (note id -> content), or nil.
 	Footnotes *Notes
+	// DefaultTabStop is word/settings.xml's w:defaultTabStop: the spacing of the
+	// tab stops every paragraph has beyond its custom ones. Zero means unspecified,
+	// which Word reads as 720 (half an inch).
+	DefaultTabStop Twips
 	// Endnotes holds the parsed word/endnotes.xml (note id -> content), or nil.
 	Endnotes *Notes
 	// Comments holds the parsed word/comments.xml keyed by comment id, or nil.
@@ -338,7 +342,36 @@ type Run struct {
 	// notes (ids -1 and 0): it carries a <w:separator/> or <w:continuationSeparator/>
 	// element instead of text. NoteSepNone for ordinary runs.
 	NoteSep NoteSepKind
+	// FieldChar marks a field delimiter (w:fldChar): the start of a field, the
+	// separator between its code and its result, or its end. Between begin and
+	// separate lie the field's code runs (InstrText); between separate and end,
+	// the result Word last computed, as ordinary runs. A delimiter run carries no
+	// text. A w:fldSimple is read into this same shape (begin, one code run,
+	// separate, its result runs, end) and written back as a complex field, so a
+	// consumer handles one representation. FieldCharNone for ordinary runs.
+	FieldChar FieldCharKind
+	// FieldLock is w:fldLock on a begin delimiter: the field is locked and its
+	// stored result must be shown as-is rather than recomputed.
+	FieldLock bool
+	// InstrText is field code (w:instrText, or w:delInstrText inside a w:del),
+	// e.g. " PAGE \* roman ". A code run has no Text, so a reader of Text sees a
+	// field's result and never its code.
+	InstrText string
 }
+
+// FieldCharKind is the w:fldCharType of a field delimiter run.
+type FieldCharKind int
+
+const (
+	// FieldCharNone is an ordinary run (no field delimiter).
+	FieldCharNone FieldCharKind = iota
+	// FieldCharBegin starts a field (its code follows).
+	FieldCharBegin
+	// FieldCharSeparate ends a field's code and starts its result.
+	FieldCharSeparate
+	// FieldCharEnd ends a field.
+	FieldCharEnd
+)
 
 // NoteSepKind classifies the separator element a reserved footnote/endnote run
 // carries.
@@ -437,9 +470,10 @@ type ParagraphProps struct {
 	NumID  int
 	ILvl   int
 	HasNum bool
-	// TabStops are the w:tabs stop positions (twips from the margin) with their
-	// alignment, captured for the conversion path. Rendering uses fixed 8-column
-	// stops today (custom positions are a deferred inline-core change).
+	// TabStops are the w:tabs stops (positions in twips from the text margin,
+	// alignment, leader). A style's stops and the paragraph's own combine down
+	// the cascade; an Align "clear" entry removes an inherited stop at its
+	// position.
 	TabStops []TabStop
 	// Frame is the paragraph's text frame (w:framePr) — most notably a drop cap.
 	// Rendering degrades a framed paragraph to normal flow; conversion reads
@@ -479,7 +513,11 @@ type FramePr struct {
 // alignment (left/center/right/decimal). Val "clear" removes an inherited stop.
 type TabStop struct {
 	PosTwips Twips
-	Align    string // "left" (default), "center", "right", "decimal", "clear"
+	Align    string // "left" (default), "center", "right", "decimal", "bar", "clear" (w:val verbatim)
+	// Leader is w:leader verbatim: the character filling the space before the
+	// stop ("dot", "hyphen", "underscore", "heavy", "middleDot"; "" or "none" for
+	// no leader).
+	Leader string
 }
 
 // RunProps holds the directly-specified run (character) properties (w:rPr). Bool
@@ -548,6 +586,13 @@ type SectionProps struct {
 	// type="default"), or "" when none. (even/first variants are a follow-up.)
 	HeaderRefDefault string
 	FooterRefDefault string
+	// PgNumStart is w:pgNumType w:start, the page number of the section's first
+	// page, honored when HasPgNumStart (0 is a valid start). PgNumFmt is
+	// w:pgNumType w:fmt verbatim (an ST_NumberFormat value such as "lowerRoman"),
+	// "" when unspecified (decimal); a PAGE field without a format switch uses it.
+	PgNumStart    int
+	HasPgNumStart bool
+	PgNumFmt      string
 }
 
 // defaultSection is US Letter (8.5in × 11in) with 1in margins — Word's default —

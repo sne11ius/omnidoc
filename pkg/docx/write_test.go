@@ -350,6 +350,44 @@ var modelCore = []modelFixture{
 			},
 		}
 	}},
+	{"fields", func() *Document {
+		bold := RunProps{Bold: true, HasBold: true}
+		field := func(code string, lock bool, result ...ParaChild) []ParaChild {
+			out := []ParaChild{
+				{Run: &Run{Props: bold, FieldChar: FieldCharBegin, FieldLock: lock}},
+				{Run: &Run{Props: bold, InstrText: code}},
+				{Run: &Run{Props: bold, FieldChar: FieldCharSeparate}},
+			}
+			out = append(out, result...)
+			return append(out, ParaChild{Run: &Run{Props: bold, FieldChar: FieldCharEnd}})
+		}
+		page := append([]ParaChild{textRun("Page ", RunProps{})}, field(` PAGE \* roman `, false, textRun("i", bold))...)
+		page = append(page, textRun(" of ", RunProps{}))
+		page = append(page, field(" NUMPAGES ", true, textRun("1", bold), textRun("2", RunProps{}))...)
+		return &Document{
+			Section: SectionProps{PageW: 12240, PageH: 15840,
+				MarginTop: 1440, MarginBottom: 1440, MarginLeft: 1440, MarginRight: 1440,
+				Header: 720, Footer: 720, FooterRefDefault: "rId21",
+				PgNumStart: 0, HasPgNumStart: true, PgNumFmt: "lowerRoman"},
+			Footers: map[string]*HeaderFooter{"rId21": {Blocks: []Block{paraOf(ParagraphProps{}, page...)}}},
+			Body: []Block{
+				paraOf(ParagraphProps{}, field(" DATE ", false)...),
+				paraOf(ParagraphProps{}, ParaChild{Revision: &Revision{Kind: RevisionDelete, ID: 3, Author: "A",
+					Content: field(" PAGE ", false, textRun("4", RunProps{}))}}),
+			},
+		}
+	}},
+	{"tab-stops", func() *Document {
+		return &Document{
+			DefaultTabStop: 567,
+			Body: []Block{paraOf(ParagraphProps{TabStops: []TabStop{
+				{PosTwips: 1440, Align: "left"},
+				{PosTwips: 4680, Align: "center", Leader: "hyphen"},
+				{PosTwips: 9360, Align: "right", Leader: "dot"},
+				{PosTwips: 720, Align: "clear"},
+			}}, textRun("a\tb\tc\td", RunProps{}))},
+		}
+	}},
 	{"extra-parts", func() *Document {
 		return &Document{
 			ExtraParts: map[string][]byte{
