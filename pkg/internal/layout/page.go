@@ -218,6 +218,17 @@ const (
 	LinkKind
 )
 
+// Payload returns an item's pointer payload, or a zero value when the item was
+// built without one. BgImage, Vector, Filter and Shadow are pointers so that the
+// common item, a glyph, does not carry them; an item made with only its Kind then
+// reads as it did when every payload was stored by value.
+func Payload[T any](p *T) *T {
+	if p == nil {
+		return new(T)
+	}
+	return p
+}
+
 // Item is one drawing primitive on a page. It is a small tagged union rather than
 // an interface so a page's items live in one contiguous slice.
 type Item struct {
@@ -226,10 +237,10 @@ type Item struct {
 	Rule    RuleItem
 	Border  BorderItem
 	Image   ImageItem
-	BgImage BackgroundImageItem
+	BgImage *BackgroundImageItem
 	// Vector is set when Kind is VectorKind: a vector scene (SVG) drawn into a
 	// content box.
-	Vector VectorItem
+	Vector *VectorItem
 	// Transform is set when Kind is TransformPushKind: the box's resolved matrix,
 	// already composed with its transform-origin, in page space.
 	Transform render.Matrix
@@ -237,9 +248,9 @@ type Item struct {
 	// Filter is set when Kind is FilterPushKind: the CSS filter chain to apply to
 	// the bracketed subtree, plus the box's border-box rectangle. Unused (zero) for
 	// FilterPopKind, which carries no geometry.
-	Filter FilterItem
+	Filter *FilterItem
 	// Shadow is set when Kind is ShadowKind: one CSS box-shadow.
-	Shadow ShadowItem
+	Shadow *ShadowItem
 	// Anchor is set when Kind is AnchorKind. It is a pointer, unlike the other
 	// variants, because anchors are rare and Item is copied by value through every
 	// page: an inline AnchorItem would grow every glyph's item for nothing.
