@@ -233,7 +233,7 @@ func TestColorInterpolationFiltersChangesOutput(t *testing.T) {
 func TestUnsupportedPrimitiveRendersUnfilteredAndLogs(t *testing.T) {
 	for _, name := range []string{
 		"feTurbulence", "feConvolveMatrix", "feDiffuseLighting", "feSpecularLighting",
-		"feMorphology", "feImage", "feTile", "feComponentTransfer", "feDisplacementMap",
+		"feMorphology", "feImage", "feTile", "feDisplacementMap",
 	} {
 		t.Run(name, func(t *testing.T) {
 			src := `<svg ` + filterHdr + ` width="60" height="60">

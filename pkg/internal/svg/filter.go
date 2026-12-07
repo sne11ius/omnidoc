@@ -46,6 +46,9 @@ const (
 	// PrimitiveMerge is <feMerge>: composite its <feMergeNode> inputs in
 	// document order with source-over.
 	PrimitiveMerge
+	// PrimitiveComponentTransfer is <feComponentTransfer>: map each channel
+	// through its own feFuncR/G/B/A function (see TransferFunction).
+	PrimitiveComponentTransfer
 )
 
 // InputKind identifies what a primitive's `in`/`in2` attribute names.
@@ -151,6 +154,10 @@ type FilterPrimitive struct {
 	// renderer.
 	Matrix [20]float64
 
+	// Transfer is feComponentTransfer's R, G, B and A functions, in that
+	// order; a channel without a function is the identity.
+	Transfer [4]TransferFunction
+
 	// Space is the color-interpolation-filters value in effect at THIS
 	// primitive. It is per-primitive, not per-filter: the property is an
 	// ordinary inherited presentation property, so a primitive may override
@@ -246,15 +253,14 @@ type Filter struct {
 // treatment <tref> got). The two BackgroundImage/BackgroundAlpha inputs that
 // only exist to feed it resolve like any other unknown input name.
 var unsupportedPrimitives = map[string]bool{
-	"feTurbulence":        true,
-	"feConvolveMatrix":    true,
-	"feDiffuseLighting":   true,
-	"feSpecularLighting":  true,
-	"feMorphology":        true,
-	"feImage":             true,
-	"feTile":              true,
-	"feComponentTransfer": true,
-	"feDisplacementMap":   true,
+	"feTurbulence":       true,
+	"feConvolveMatrix":   true,
+	"feDiffuseLighting":  true,
+	"feSpecularLighting": true,
+	"feMorphology":       true,
+	"feImage":            true,
+	"feTile":             true,
+	"feDisplacementMap":  true,
 }
 
 // resolveFilterRef resolves a filter property's raw value (as recorded by
@@ -429,6 +435,8 @@ func (b *sceneBuilder) buildFilterPrimitives(el *element, ctx *cascadeCtx, primi
 			kind = PrimitiveColorMatrix
 		case "feMerge":
 			kind = PrimitiveMerge
+		case "feComponentTransfer":
+			kind = PrimitiveComponentTransfer
 		default:
 			// Not a filter primitive at all (a <desc>, a comment element, or
 			// a genuinely unknown name): ignored, per SVG's forgiving
@@ -465,6 +473,8 @@ func (b *sceneBuilder) buildFilterPrimitives(el *element, ctx *cascadeCtx, primi
 			readColorMatrix(&p, kid)
 		case PrimitiveMerge:
 			readMergeNodes(&p, kid, results, len(prims))
+		case PrimitiveComponentTransfer:
+			readComponentTransfer(&p, kid)
 		}
 
 		if name := strings.TrimSpace(kid.attrs["result"]); name != "" {

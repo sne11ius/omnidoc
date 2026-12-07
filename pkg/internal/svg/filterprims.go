@@ -196,3 +196,45 @@ func readMergeNodes(p *FilterPrimitive, el *element, results map[string]int, ind
 		p.MergeInputs = append(p.MergeInputs, resolveFilterInput(kid.attrs["in"], results, index))
 	}
 }
+
+// TransferFunction is one channel's function in feComponentTransfer, from an
+// feFuncR, feFuncG, feFuncB or feFuncA child. Type is "identity", "table",
+// "discrete", "linear" or "gamma"; the zero value is the identity.
+type TransferFunction struct {
+	Type                                          string
+	TableValues                                   []float64
+	Slope, Intercept, Amplitude, Exponent, Offset float64
+}
+
+// readComponentTransfer reads feComponentTransfer's feFunc children. Per
+// Filter Effects 1 §15.11: a channel without a function, with a missing or
+// unrecognized type, or with an empty table is the identity; when a channel
+// has several functions the last one wins; a number attribute that does not
+// parse takes its default (slope, amplitude and exponent 1, intercept and
+// offset 0), and a tableValues list with a bad token is empty.
+func readComponentTransfer(p *FilterPrimitive, el *element) {
+	channel := map[string]int{"feFuncR": 0, "feFuncG": 1, "feFuncB": 2, "feFuncA": 3}
+	for _, kid := range el.kids {
+		i, ok := channel[kid.local]
+		if !ok || kid.space != svgNS {
+			continue
+		}
+		f := TransferFunction{
+			Slope:     plainNumberAttr(kid, "slope", 1),
+			Intercept: plainNumberAttr(kid, "intercept", 0),
+			Amplitude: plainNumberAttr(kid, "amplitude", 1),
+			Exponent:  plainNumberAttr(kid, "exponent", 1),
+			Offset:    plainNumberAttr(kid, "offset", 0),
+		}
+		switch t := strings.TrimSpace(kid.attrs["type"]); t {
+		case "table", "discrete":
+			f.TableValues = parseNumberList(kid.attrs["tableValues"])
+			if len(f.TableValues) > 0 {
+				f.Type = t
+			}
+		case "linear", "gamma":
+			f.Type = t
+		}
+		p.Transfer[i] = f
+	}
+}
