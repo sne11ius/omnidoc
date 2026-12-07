@@ -3,6 +3,7 @@ package font
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -47,6 +48,26 @@ func TestResolveDownloadedFace(t *testing.T) {
 	}
 	if got := atomic.LoadInt32(&loader.calls); got != 1 {
 		t.Fatalf("loader called %d times, want 1 (cached)", got)
+	}
+}
+
+// An @font-face whose src is a data: URI resolves without a resource loader:
+// the URI carries its own bytes.
+func TestResolveDataURLFaceWithoutLoader(t *testing.T) {
+	woff2, err := os.ReadFile(filepath.Join(fontsDir(), "webfont.woff2"))
+	if err != nil {
+		t.Fatalf("read fixture: %v", err)
+	}
+	uri := "data:font/woff2;base64," + base64.StdEncoding.EncodeToString(woff2)
+	faces := []gcss.FontFace{{Family: "Inline", Sources: []gcss.FontSource{{URL: uri}}}}
+	var logs []string
+	c := NewFaceCacheWithFonts(faces, nil, nil, func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) })
+	face, ok := c.Resolve("Inline", pkgfont.Style{})
+	if !ok || face == nil {
+		t.Fatalf("Resolve(Inline) ok=%v, want the inline face", ok)
+	}
+	if len(logs) != 0 {
+		t.Errorf("unexpected logs: %q", logs)
 	}
 }
 
