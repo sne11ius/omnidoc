@@ -375,6 +375,17 @@ func (r *Renderer) runFilterGraph(f *svg.Filter, src *image.RGBA, region image.R
 			out = svgfilter.Blend(in, in2, p.BlendMode, sub)
 		case svg.PrimitiveColorMatrix:
 			out = svgfilter.ApplyColorMatrix(in, colorMatrixOf(p), sub)
+		case svg.PrimitiveMorphology:
+			// The radius is a length per axis, mapped like stdDeviation, and
+			// whole device pixels are taken (rounded down, as browsers do). A
+			// radius that comes to nothing on both axes passes the input.
+			rx := int(math.Floor(vecLen(primM.ApplyVector(p.RadiusX, 0))))
+			ry := int(math.Floor(vecLen(primM.ApplyVector(0, p.RadiusY))))
+			if rx <= 0 && ry <= 0 {
+				out = svgfilter.Crop(in, sub)
+			} else {
+				out = svgfilter.Morphology(in, p.Dilate, rx, ry, sub)
+			}
 		case svg.PrimitiveComponentTransfer:
 			out = svgfilter.ComponentTransfer(in, transferOf(p.Transfer[0]), transferOf(p.Transfer[1]),
 				transferOf(p.Transfer[2]), transferOf(p.Transfer[3]), sub)

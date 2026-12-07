@@ -238,3 +238,25 @@ func readComponentTransfer(p *FilterPrimitive, el *element) {
 		p.Transfer[i] = f
 	}
 }
+
+// readMorphology reads feMorphology's operator and radius. "dilate" dilates;
+// anything else erodes, the default. radius is one number for both axes or
+// two for x and y. Absent, empty, unparseable, more than two numbers, or any
+// negative number leave both radii zero, and the primitive passes its input
+// through (Filter Effects 1 §15.18), as the resvg corpus renders them. A
+// zero on one axis only leaves that axis alone.
+func readMorphology(p *FilterPrimitive, el *element) {
+	p.Dilate = strings.TrimSpace(el.attrs["operator"]) == "dilate"
+	nums := parseNumberList(el.attrs["radius"])
+	if len(nums) == 0 || len(nums) > 2 {
+		return
+	}
+	x, y := nums[0], nums[0]
+	if len(nums) == 2 {
+		y = nums[1]
+	}
+	if x < 0 || y < 0 {
+		return
+	}
+	p.RadiusX, p.RadiusY = x, y
+}

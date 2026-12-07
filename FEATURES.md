@@ -1710,9 +1710,16 @@ read+write vocabulary for the tinycld text adoption path):
   values like `feColorMatrix`, clamped to [0,1]. A missing or unknown type, an empty or unparseable
   `tableValues` and a channel with no function are the identity; the last function of a channel
   wins. The 22 resvg `feComponentTransfer` fixtures match resvg's reference images.
-- **The remaining eight primitives degrade to the UNFILTERED element with a warn-once log naming
+- **`feMorphology`** erodes (component-wise minimum) or dilates (maximum) over a rectangle of
+  radius rx, ry device pixels, on premultiplied values, with everything outside the input as
+  transparent black; separable and linear in the row length whatever the radius. The radius maps
+  through the transform like `stdDeviation` and is rounded down to whole pixels. An absent, empty,
+  unparseable, negative or three-number radius, or one that comes to zero on both axes, passes the
+  input through; zero on one axis leaves that axis alone. The 14 resvg `feMorphology` fixtures
+  match resvg's reference images.
+- **The remaining seven primitives degrade to the UNFILTERED element with a warn-once log naming
   each**: `feTurbulence`, `feConvolveMatrix`, `feDiffuseLighting`/`feSpecularLighting`,
-  `feMorphology`, `feImage`, `feTile`, and `feDisplacementMap`. A visible
+  `feImage`, `feTile`, and `feDisplacementMap`. A visible
   approximation beats a blank, and an unknown primitive never silently yields an empty result.
   `enable-background` is DROPPED outright rather than deferred, since the spec removed it and no
   browser implements it, so its `BackgroundImage`/`BackgroundAlpha` inputs resolve like any other

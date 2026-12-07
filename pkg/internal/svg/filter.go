@@ -49,6 +49,8 @@ const (
 	// PrimitiveComponentTransfer is <feComponentTransfer>: map each channel
 	// through its own feFuncR/G/B/A function (see TransferFunction).
 	PrimitiveComponentTransfer
+	// PrimitiveMorphology is <feMorphology>: erode or dilate by a radius.
+	PrimitiveMorphology
 )
 
 // InputKind identifies what a primitive's `in`/`in2` attribute names.
@@ -158,6 +160,12 @@ type FilterPrimitive struct {
 	// order; a channel without a function is the identity.
 	Transfer [4]TransferFunction
 
+	// Dilate and RadiusX/RadiusY are feMorphology's operator and radius, in
+	// primitive units. Both radii zero means the primitive passes its input
+	// through (see readMorphology).
+	Dilate           bool
+	RadiusX, RadiusY float64
+
 	// Space is the color-interpolation-filters value in effect at THIS
 	// primitive. It is per-primitive, not per-filter: the property is an
 	// ordinary inherited presentation property, so a primitive may override
@@ -257,7 +265,6 @@ var unsupportedPrimitives = map[string]bool{
 	"feConvolveMatrix":   true,
 	"feDiffuseLighting":  true,
 	"feSpecularLighting": true,
-	"feMorphology":       true,
 	"feImage":            true,
 	"feTile":             true,
 	"feDisplacementMap":  true,
@@ -437,6 +444,8 @@ func (b *sceneBuilder) buildFilterPrimitives(el *element, ctx *cascadeCtx, primi
 			kind = PrimitiveMerge
 		case "feComponentTransfer":
 			kind = PrimitiveComponentTransfer
+		case "feMorphology":
+			kind = PrimitiveMorphology
 		default:
 			// Not a filter primitive at all (a <desc>, a comment element, or
 			// a genuinely unknown name): ignored, per SVG's forgiving
@@ -475,6 +484,8 @@ func (b *sceneBuilder) buildFilterPrimitives(el *element, ctx *cascadeCtx, primi
 			readMergeNodes(&p, kid, results, len(prims))
 		case PrimitiveComponentTransfer:
 			readComponentTransfer(&p, kid)
+		case PrimitiveMorphology:
+			readMorphology(&p, kid)
 		}
 
 		if name := strings.TrimSpace(kid.attrs["result"]); name != "" {
