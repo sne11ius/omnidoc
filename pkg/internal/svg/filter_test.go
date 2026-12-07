@@ -373,7 +373,7 @@ func TestFilterPrimitiveCountIsBounded(t *testing.T) {
 func TestUnsupportedPrimitivesDegradeUnfiltered(t *testing.T) {
 	deferred := []string{
 		"feTurbulence", "feConvolveMatrix", "feDiffuseLighting", "feSpecularLighting",
-		"feMorphology", "feImage", "feTile", "feDisplacementMap",
+		"feImage", "feTile", "feDisplacementMap",
 	}
 	for _, name := range deferred {
 		t.Run(name, func(t *testing.T) {

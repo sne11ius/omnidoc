@@ -948,6 +948,19 @@ Each golden was checked against resvg's reference PNG, downscaled from its
 500 px to our 200 px: every fixture differs only on the 1 px frame's
 antialiased edge (2.0% of pixels, at most 39 levels in any channel).
 
+## What shipped in the feMorphology tranche
+
+14 files vendored: `filters/feMorphology/`, the whole directory at the pinned
+commit. They cover erode and dilate, one radius and two (including a zero on
+one axis), a sub-pixel radius, a radius in `objectBoundingBox` units, a huge
+radius that erodes everything, a source with opacity, and the radii that
+disable the primitive: absent, empty, zero, negative and three numbers, each
+rendered as the unfiltered input.
+
+Each golden was checked against resvg's reference PNG as for
+feComponentTransfer: only the frame's antialiased edge differs (2.0% of
+pixels, at most 39 levels).
+
 ## What shipped in the writing-mode tranche (PR 8)
 
 19 files from `text/writing-mode/`, landing with the SVG vertical-text work
