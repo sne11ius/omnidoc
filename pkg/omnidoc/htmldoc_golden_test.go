@@ -207,26 +207,26 @@ func TestHTMLDocSVGShowcase(t *testing.T) {
 	}
 }
 
-// svgShowcasePagesWithRasterContent are the showcase pages whose SVG output
-// embeds an <image> — raster content, or a gradient that had to be sampled.
+// svgShowcaseLoosePages are the showcase pages whose SVG round trip measures a
+// READER gap rather than this writer, and is checked only for gross corruption.
 //
-// pkg/internal/svg does not implement <image> (docs/SVG.md), so on the way back in that
-// content renders as nothing and the comparison would measure the READER, not
-// this writer. They are listed explicitly rather than detected, so that a page
-// which stops containing raster content — or a NEW page that starts embedding
-// one — changes this list and gets looked at.
-var svgShowcasePagesWithRasterContent = map[int]bool{
-	2: true, 7: true, 11: true, 16: true, 18: true, 22: true, 26: true, 36: true,
+// Page 22 holds a linear gradient that fades to transparent: the raster path
+// interpolates it in premultiplied alpha (red stays red as it fades, CSS
+// Images 4), the reader interpolates the emitted <linearGradient> stops
+// unpremultiplied, so the swatch passes through grey. Listed explicitly so a
+// page that starts or stops differing changes this list and gets looked at.
+var svgShowcaseLoosePages = map[int]bool{
+	22: true,
 }
 
 // svgShowcaseBudget is the differing-pixel budget for one showcase page.
 //
 // Most pages hold the standard 0.2%. Two deliberate relaxations:
 //
-//   - A page whose SVG embeds an <image> is checked only for gross corruption
-//     (50%), since the reader cannot draw that content at all. It still runs,
-//     because the REST of the page — text, borders, backgrounds — must stay
-//     correct, and a layout regression there would blow past even this bound.
+//   - A page in svgShowcaseLoosePages is checked only for gross corruption
+//     (50%). It still runs, because the REST of the page — text, borders,
+//     backgrounds — must stay correct, and a layout regression there would
+//     blow past even this bound.
 //   - Every page gets 0.3% rather than 0.2%, because this comparison crosses
 //     BACKENDS. Measured on page 39 (gradients, no raster content): the only
 //     differing pixels are single antialiased rows at each gradient swatch's
@@ -236,7 +236,7 @@ var svgShowcasePagesWithRasterContent = map[int]bool{
 //     sub-pixel edge seam between two rasterizations of the same geometry, not
 //     a fidelity loss, and the per-channel tolerance stays at 4 either way.
 func svgShowcaseBudget(page int) float64 {
-	if svgShowcasePagesWithRasterContent[page] {
+	if svgShowcaseLoosePages[page] {
 		return 0.50
 	}
 	return 0.003

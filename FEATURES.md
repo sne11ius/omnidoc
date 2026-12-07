@@ -1898,9 +1898,12 @@ read+write vocabulary for the tinycld text adoption path):
   kerning-pair pass runs for simple scripts. There is therefore no kerning to disable and no length
   that could replace it. A synthetic squeeze or a fabricated small-caps would change advances and
   glyph shapes in ways no font designer sanctioned and no other renderer reproduces.
-- `<image>` is the one element still refused, degrading with a `WithLogf` debug line rather than
-  failing (filters and inline `<svg>`/`<img src=*.svg>` in HTML, once deferred alongside it, have
-  since shipped — see the SVG filters and "SVG in HTML" entries below).
+- `<image>` draws a picture from a `data:` URI (`pkg/internal/svg/image.go`): PNG, JPEG, GIF and
+  WebP as a raster node, an SVG document as its own scene grafted into the viewport. x, y, width,
+  height (auto: the intrinsic size), preserveAspectRatio with meet, slice and none, and the
+  element's transform, opacity, clip-path, mask and filter apply as on a shape; a picture whose
+  header declares more than 64 megapixels is refused. An external href is skipped with a
+  `WithLogf` line (no resource loader in the parser).
 - 100 curated fixtures from the resvg suite's `text/**` tranche land with SVG text, with committed
   goldens: `text/` (25), `tspan/` (25), `text-anchor/` (11), `font-size/` (16), `font-weight/` (12),
   `font-family/` (6), `font-style/` (3), `direction/` (1), `unicode-bidi/` (1). Most of that suite

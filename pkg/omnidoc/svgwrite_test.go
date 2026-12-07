@@ -25,24 +25,16 @@ import (
 // Each entry was confirmed by inspecting the emitted markup and locating the
 // corresponding reader gap:
 //
-//   - <image> is unimplemented in pkg/internal/svg — a documented, pre-existing gap
-//     (see FEATURES.md, "Not yet ... <image>"). The writer emits a correct
-//     <image> with a base64 PNG; the reader draws nothing.
 //   - mix-blend-mode is not honored by pkg/internal/svg, so a blended group composites
 //     as source-over on the way back in.
-//   - PDF-sourced shadings deliberately do not describe themselves
-//     (pkg/internal/raster/shading.go's DescribeShading is gated on alphaFromFn),
-//     so they take the writer's sampled-<image> fallback and hit the <image>
-//     gap above. Gradients from HTML/SVG input DO stay native — asserted by
-//     TestHTMLGradientStaysVector.
+//
+// The image-* fixtures, inline-image and the PDF-sourced shading-* fixtures
+// (which take the writer's sampled-<image> fallback) round-trip since the
+// reader draws <image>.
 func roundTripBlockedBy(name string) string {
 	switch {
-	case strings.HasPrefix(name, "image-"), name == "inline-image":
-		return "pkg/internal/svg does not implement <image> (reader gap, not a writer defect)"
 	case strings.HasPrefix(name, "blend-"):
 		return "pkg/internal/svg does not honor mix-blend-mode (reader gap)"
-	case strings.HasPrefix(name, "shading-"):
-		return "PDF shadings are not self-describing upstream, so they emit a sampled <image> the reader cannot draw"
 	}
 	return ""
 }

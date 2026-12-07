@@ -233,6 +233,10 @@ func (r *Renderer) paint(dev render.Device, n svg.Node, m render.Matrix, alpha f
 		r.paintShape(dev, node, m, alpha, warned)
 	case *svg.Text:
 		r.paintText(dev, node, m, alpha, warned)
+	case *svg.Image:
+		if node != nil && node.Img != nil && alpha > 0 {
+			dev.DrawImage(node.Img, node.M.Mul(m), alpha, "")
+		}
 	}
 }
 
