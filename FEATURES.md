@@ -1961,9 +1961,14 @@ read+write vocabulary for the tinycld text adoption path):
   stripped from the filter's source pass and applied to the filtered RESULT, so a blur spreads past
   a clip's edge and is then cut off hard by it. Clipping the filter's INPUT instead would remove the
   content the blur spreads from, which reads as a too-soft blur rather than as a mis-ordered clip.
-- **The remaining nine primitives degrade to the UNFILTERED element with a warn-once log naming
+- **`feComponentTransfer`** maps each channel through its own `feFuncR`/`G`/`B`/`A` function:
+  `identity`, `table`, `discrete`, `linear` and `gamma` (Filter Effects 1 §15.11), on straight
+  values like `feColorMatrix`, clamped to [0,1]. A missing or unknown type, an empty or unparseable
+  `tableValues` and a channel with no function are the identity; the last function of a channel
+  wins. The 22 resvg `feComponentTransfer` fixtures match resvg's reference images.
+- **The remaining eight primitives degrade to the UNFILTERED element with a warn-once log naming
   each**: `feTurbulence`, `feConvolveMatrix`, `feDiffuseLighting`/`feSpecularLighting`,
-  `feMorphology`, `feImage`, `feTile`, `feComponentTransfer`, and `feDisplacementMap`. A visible
+  `feMorphology`, `feImage`, `feTile`, and `feDisplacementMap`. A visible
   approximation beats a blank, and an unknown primitive never silently yields an empty result.
   `enable-background` is DROPPED outright rather than deferred, since the spec removed it and no
   browser implements it, so its `BackgroundImage`/`BackgroundAlpha` inputs resolve like any other

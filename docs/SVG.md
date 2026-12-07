@@ -120,7 +120,7 @@ asserted on the emitted PDF, not on pixels. Routing SVG through the raster
 
 - **Filters not implemented** (each renders the element unfiltered with a log): `feTurbulence`,
   `feConvolveMatrix`, `feDiffuseLighting`/`feSpecularLighting` + light sources, `feMorphology`,
-  `feImage`, `feTile`, `feComponentTransfer`, `feDisplacementMap`. `enable-background` is dropped
+  `feImage`, `feTile`, `feDisplacementMap`. `enable-background` is dropped
   outright (removed from the spec, implemented by no browser), as is `<tref>`.
 
 ## Known approximations

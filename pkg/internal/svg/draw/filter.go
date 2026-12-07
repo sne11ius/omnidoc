@@ -375,6 +375,9 @@ func (r *Renderer) runFilterGraph(f *svg.Filter, src *image.RGBA, region image.R
 			out = svgfilter.Blend(in, in2, p.BlendMode, sub)
 		case svg.PrimitiveColorMatrix:
 			out = svgfilter.ApplyColorMatrix(in, colorMatrixOf(p), sub)
+		case svg.PrimitiveComponentTransfer:
+			out = svgfilter.ComponentTransfer(in, transferOf(p.Transfer[0]), transferOf(p.Transfer[1]),
+				transferOf(p.Transfer[2]), transferOf(p.Transfer[3]), sub)
 		case svg.PrimitiveMerge:
 			nodes := make([]*svgfilter.Buffer, 0, len(p.MergeInputs))
 			union := image.Rectangle{}
@@ -994,4 +997,23 @@ func (r *Renderer) logFilterRegionCapOnce(warned *warnFlags) {
 	}
 	warned.filterRegionCap = true
 	r.Logf("svg: filter region exceeded %d pixels; the element was rendered unfiltered", maxFilterPixels)
+}
+
+// transferOf narrows the scene's feComponentTransfer channel function to the
+// pixel-math package's, the one point the two types must stay in step (see
+// compositeOperator for why they are separate).
+func transferOf(f svg.TransferFunction) svgfilter.TransferFunc {
+	kind := map[string]svgfilter.TransferKind{
+		"table": svgfilter.TransferTable, "discrete": svgfilter.TransferDiscrete,
+		"linear": svgfilter.TransferLinear, "gamma": svgfilter.TransferGamma,
+	}[f.Type]
+	table := make([]float32, len(f.TableValues))
+	for i, v := range f.TableValues {
+		table[i] = float32(v)
+	}
+	return svgfilter.TransferFunc{
+		Kind: kind, Table: table,
+		Slope: float32(f.Slope), Intercept: float32(f.Intercept),
+		Amplitude: float32(f.Amplitude), Exponent: float32(f.Exponent), Offset: float32(f.Offset),
+	}
 }

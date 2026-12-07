@@ -934,6 +934,20 @@ output (as everywhere in this corpus), so the sweep still locks it against
 regression; the number is recorded here rather than papered over by widening
 the tolerance.
 
+## What shipped in the feComponentTransfer tranche
+
+22 files vendored: `filters/feComponentTransfer/`, the whole directory at the
+pinned commit. They cover every function type (`identity`, `table`,
+`discrete`, `linear`, `gamma`) on one channel and on all four, a table on
+alpha, a table under `color-interpolation-filters="sRGB"`, two functions for
+the same channel (the last wins), and the error cases: no children, an
+unknown type, mixed types, empty, missing, unparseable (`1px`) and
+out-of-range table values, invalid slope/intercept and gamma values.
+
+Each golden was checked against resvg's reference PNG, downscaled from its
+500 px to our 200 px: every fixture differs only on the 1 px frame's
+antialiased edge (2.0% of pixels, at most 39 levels in any channel).
+
 ## What shipped in the writing-mode tranche (PR 8)
 
 19 files from `text/writing-mode/`, landing with the SVG vertical-text work
