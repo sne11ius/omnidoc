@@ -51,6 +51,13 @@ type element struct {
 	// consumer keeps using kids/text exactly as before.
 	content []contentNode
 
+	// raw is a <foreignObject>'s content exactly as it stands in the source,
+	// the bytes between its start and end tag; empty for every other element.
+	// Foreign content is laid out by another engine, which wants the markup,
+	// not this package's tree of it.
+	raw      string
+	rawStart int64 // offset just past the start tag, while parsing
+
 	// parent is the enclosing element, or nil for the document root. It is
 	// backfilled once a child is fully parsed and attached (both the normal
 	// end-tag path and the truncation-recovery unwind path set it), so CSS
@@ -114,6 +121,7 @@ func parseXML(data []byte, logf func(string, ...any)) (*element, error) {
 	)
 
 	for {
+		before := dec.InputOffset() // where the next token starts
 		tok, err := dec.Token()
 		if err != nil {
 			if err == io.EOF {
@@ -152,6 +160,9 @@ func parseXML(data []byte, logf func(string, ...any)) (*element, error) {
 				id:      attrs["id"],
 				classes: splitClasses(attrs["class"]),
 			}
+			if el.space == svgNS && el.local == "foreignObject" {
+				el.rawStart = dec.InputOffset()
+			}
 			stack = append(stack, el)
 
 		case xml.EndElement:
@@ -162,6 +173,9 @@ func parseXML(data []byte, logf func(string, ...any)) (*element, error) {
 			}
 			el := stack[len(stack)-1]
 			stack = stack[:len(stack)-1]
+			if el.rawStart > 0 && before >= el.rawStart && before <= int64(len(data)) {
+				el.raw = string(data[el.rawStart:before])
+			}
 			if len(stack) == 0 {
 				root = el
 			} else {

@@ -8,6 +8,8 @@ import (
 	"os"
 
 	"github.com/nathanstitt/omnidoc/pkg/internal/layout"
+	layoutcss "github.com/nathanstitt/omnidoc/pkg/internal/layout/css"
+	layoutfont "github.com/nathanstitt/omnidoc/pkg/internal/layout/font"
 	"github.com/nathanstitt/omnidoc/pkg/internal/svg"
 	svgdraw "github.com/nathanstitt/omnidoc/pkg/internal/svg/draw"
 )
@@ -60,6 +62,15 @@ func OpenSVGBytes(data []byte, opts ...OpenOption) (*Document, error) {
 	if err != nil {
 		return nil, fmt.Errorf("omnidoc: parse svg: %w", err)
 	}
+	// <foreignObject> content is laid out by the HTML engine, with the
+	// document's own <style> rules and the same font resolution as an HTML
+	// document opened with these options.
+	scene := svgdraw.NewWithLogf(sd, cfg.logf)
+	sys := cfg.sys
+	if !cfg.bundledFonts && sys == nil {
+		sys = layoutfont.NewOSFontProviderWithLogf(cfg.logf)
+	}
+	scene.Foreign = layoutcss.NewForeignPainter(sd.Styles(), cfg.loader, sys, cfg.logf).Paint
 	pages := &layout.Pages{Pages: []layout.Page{{
 		WidthPt:  sd.WidthPt,
 		HeightPt: sd.HeightPt,
@@ -69,7 +80,7 @@ func OpenSVGBytes(data []byte, opts ...OpenOption) (*Document, error) {
 				// The same logger svg.Parse got above. Text degrades at DRAW time,
 				// not parse time, so passing it only to the parser reported the
 				// malformed-input half and silently dropped the missing-glyph half.
-				Scene: svgdraw.NewWithLogf(sd, cfg.logf),
+				Scene: scene,
 				XPt:   0, YPt: 0, WPt: sd.WidthPt, HPt: sd.HeightPt,
 			},
 		}},

@@ -35,6 +35,12 @@ type Renderer struct {
 	// logger cannot silently skip it.
 	Logf func(string, ...any)
 
+	// Foreign paints a <foreignObject>'s content (svg.Foreign) with m mapping
+	// the content box's user space to device space. Laying out HTML is not
+	// this package's job: the layer that owns an HTML engine sets it (the SVG
+	// frontend does). nil skips foreign content with a log line.
+	Foreign func(dev render.Device, f *svg.Foreign, m render.Matrix)
+
 	// faceOnce/faceCache lazily hold the font-face cache SVG text shaping
 	// resolves families through. This is the one exception to the "no mutable
 	// state on Renderer" rule above, and it is a safe one: FaceCache is
@@ -76,6 +82,7 @@ func NewWithLogf(doc *svg.Document, logf func(string, ...any)) *Renderer {
 // it — the same reason the guard counters live here rather than on Renderer,
 // which must stay stateless for concurrent use.
 type warnFlags struct {
+	foreign        bool
 	strokeGradient bool
 	patternCap     bool
 	depthCap       bool
@@ -237,6 +244,8 @@ func (r *Renderer) paint(dev render.Device, n svg.Node, m render.Matrix, alpha f
 		if node != nil && node.Img != nil && alpha > 0 {
 			dev.DrawImage(node.Img, node.M.Mul(m), alpha, "")
 		}
+	case *svg.Foreign:
+		r.paintForeign(dev, node, m, alpha, warned)
 	}
 }
 
@@ -912,4 +921,27 @@ func clamp01(v float64) float64 {
 		return 1
 	}
 	return v
+}
+
+// paintForeign hands foreign content to the Foreign painter. A painter draws
+// at full opacity, so an inherited per-paint alpha below 1 composites its
+// output as one group.
+func (r *Renderer) paintForeign(dev render.Device, f *svg.Foreign, m render.Matrix, alpha float64, warned *warnFlags) {
+	if f == nil || alpha <= 0 {
+		return
+	}
+	if r.Foreign == nil {
+		if !warned.foreign && r.Logf != nil {
+			warned.foreign = true
+			r.Logf("svg: <foreignObject> needs an HTML painter, which this renderer has none of (skipped)")
+		}
+		return
+	}
+	if alpha >= 1 {
+		r.Foreign(dev, f, m)
+		return
+	}
+	dev.BeginGroup()
+	r.Foreign(dev, f, m)
+	dev.EndGroup(alpha, "", nil, nil)
 }
