@@ -898,6 +898,16 @@ func (r *Renderer) groupUserBounds(node *svg.Group, warned *warnFlags) (bounds b
 				if x0, y0, x1, y1, got := dp.Bounds(); got {
 					add(x0, y0, x1, y1)
 				}
+			case *svg.Foreign:
+				if k == nil {
+					return
+				}
+				box := viewportBox(k.W, k.H)
+				if dp := render.TransformPath(box, m); dp != nil {
+					if x0, y0, x1, y1, got := dp.Bounds(); got {
+						add(x0, y0, x1, y1)
+					}
+				}
 			case *svg.Image:
 				if k == nil {
 					return
@@ -1027,4 +1037,15 @@ func transferOf(f svg.TransferFunction) svgfilter.TransferFunc {
 		Slope: float32(f.Slope), Intercept: float32(f.Intercept),
 		Amplitude: float32(f.Amplitude), Exponent: float32(f.Exponent), Offset: float32(f.Offset),
 	}
+}
+
+// viewportBox is the rectangle [0,w]x[0,h] as a path.
+func viewportBox(w, h float64) *render.Path {
+	p := &render.Path{}
+	p.MoveTo(0, 0)
+	p.LineTo(w, 0)
+	p.LineTo(w, h)
+	p.LineTo(0, h)
+	p.Close()
+	return p
 }

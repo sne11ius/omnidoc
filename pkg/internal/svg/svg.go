@@ -3,6 +3,7 @@ package svg
 import (
 	"fmt"
 	"image/color"
+	"strings"
 
 	"github.com/nathanstitt/omnidoc/pkg/internal/css"
 	"github.com/nathanstitt/omnidoc/pkg/internal/render"
@@ -150,6 +151,8 @@ type Document struct {
 	rootM render.Matrix // viewBox->viewport mapping (Identity without viewBox)
 	vb    *viewBox      // the root's viewBox, nil without one (for <image>)
 
+	styles string // text of the <style> elements, for foreign content
+
 	intrinsic IntrinsicSize
 }
 
@@ -270,6 +273,9 @@ func ParseWithHost(data []byte, host *HostContext, logf func(string, ...any)) (*
 	}
 
 	doc := &Document{}
+	var styles strings.Builder
+	collectStyles(root, &styles)
+	doc.styles = styles.String()
 	vb, hasVB := resolveViewBox(root, logf)
 	doc.WidthPt, doc.HeightPt = resolveSize(root, vb, hasVB)
 	doc.intrinsic = resolveIntrinsic(root, vb, hasVB)
@@ -520,7 +526,6 @@ var unsupportedElements = map[string]bool{
 	// buildNode for its children.
 	"tref":             true,
 	"switch":           true,
-	"foreignObject":    true,
 	"animate":          true,
 	"animateTransform": true,
 	"animateMotion":    true,
@@ -854,6 +859,8 @@ func (b *sceneBuilder) buildNode(el *element, parentStyle Style, ctx *cascadeCtx
 		return b.buildImage(el, st, ctx)
 	case el.local == "svg":
 		return b.buildNestedSVG(el, st, ctx)
+	case el.local == "foreignObject":
+		return b.buildForeign(el, st, ctx)
 	case el.local == "linearGradient", el.local == "radialGradient", el.local == "pattern", el.local == "stop":
 		// Paint servers (and a gradient's <stop> children) are fully
 		// supported, but resolved out-of-band through the document index —

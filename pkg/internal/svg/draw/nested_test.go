@@ -2,6 +2,7 @@ package draw
 
 import (
 	"image/color"
+	"strings"
 	"testing"
 )
 
@@ -47,5 +48,25 @@ func TestNestedSVGZeroSize(t *testing.T) {
 	</svg>`, 20, 20)
 	if got := img.RGBAAt(10, 10); !near(got, color.RGBA{255, 255, 255, 255}, 8) {
 		t.Errorf("zero-width nested svg drew %v, want nothing", got)
+	}
+}
+
+// Without a Foreign painter, <foreignObject> content is skipped with a log
+// line instead of vanishing silently.
+func TestForeignObjectWithoutPainter(t *testing.T) {
+	img, logs := renderFilterSVG(t, `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">
+	  <foreignObject width="20" height="20"><div xmlns="http://www.w3.org/1999/xhtml">x</div></foreignObject>
+	</svg>`, 20, 20)
+	if got := img.RGBAAt(10, 10); !near(got, color.RGBA{255, 255, 255, 255}, 8) {
+		t.Errorf("drew %v without a painter", got)
+	}
+	found := false
+	for _, l := range logs {
+		if strings.Contains(l, "foreignObject") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("logs = %q, want a note on the skipped <foreignObject>", logs)
 	}
 }

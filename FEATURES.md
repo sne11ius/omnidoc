@@ -2166,6 +2166,14 @@ read+write vocabulary for the tinycld text adoption path):
   kerning-pair pass runs for simple scripts. There is therefore no kerning to disable and no length
   that could replace it. A synthetic squeeze or a fabricated small-caps would change advances and
   glyph shapes in ways no font designer sanctioned and no other renderer reproduces.
+- `<foreignObject>` content is laid out by the HTML engine (`pkg/internal/svg/foreign.go`,
+  `pkg/internal/layout/css/foreign.go`): the content's markup, verbatim from the source, becomes
+  an HTML document as wide as the box, styled by the SVG's own `<style>` rules (an `@font-face`
+  there reaches it), and is painted with the SVG's matrix. x, y, width and height place and size
+  the box (zero or absent disables it), it clips to the box unless `overflow` is `visible` or
+  `auto`, and transform, opacity, clip-path, mask and filter apply as on a `<g>`. The painter is a
+  hook on `draw.Renderer` that the standalone SVG frontend sets; an SVG embedded in HTML does not
+  set it yet and skips its foreign content with a log line.
 - A nested `<svg>` establishes a viewport (`pkg/internal/svg/nested.go`): x, y, width and height
   (auto: 100%) place it, its viewBox and preserveAspectRatio map its content, whose percentages
   resolve against the new viewport, and it clips to the viewport unless `overflow` is `visible` or
