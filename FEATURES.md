@@ -2166,6 +2166,10 @@ read+write vocabulary for the tinycld text adoption path):
   kerning-pair pass runs for simple scripts. There is therefore no kerning to disable and no length
   that could replace it. A synthetic squeeze or a fabricated small-caps would change advances and
   glyph shapes in ways no font designer sanctioned and no other renderer reproduces.
+- A nested `<svg>` establishes a viewport (`pkg/internal/svg/nested.go`): x, y, width and height
+  (auto: 100%) place it, its viewBox and preserveAspectRatio map its content, whose percentages
+  resolve against the new viewport, and it clips to the viewport unless `overflow` is `visible` or
+  `auto`. Transform, opacity, clip-path, mask and filter apply as on a `<g>`.
 - `<image>` draws a picture from a `data:` URI (`pkg/internal/svg/image.go`): PNG, JPEG, GIF and
   WebP as a raster node, an SVG document as its own scene grafted into the viewport. x, y, width,
   height (auto: the intrinsic size), preserveAspectRatio with meet, slice and none, and the

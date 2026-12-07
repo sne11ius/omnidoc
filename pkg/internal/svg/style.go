@@ -1027,11 +1027,13 @@ func (s Style) MaskTypeValue() string {
 
 // WantsViewportClip reports whether a viewport-establishing element's
 // resolved overflow clips its content to that viewport: true for the SVG
-// default "hidden" (and for "auto"), false only for "visible"/"scroll".
-// Callers are <marker> and <symbol>, which share the identical default.
+// default "hidden" and for "scroll", false for "visible" and "auto", which
+// SVG treats as visible (SVG 1.1 §14.3.3; resvg's nested-svg-with-overflow-
+// auto renders unclipped). Callers are <marker>, <symbol> and a nested
+// <svg>, which share the identical default.
 func (s Style) WantsViewportClip() bool {
 	switch s.overflow {
-	case "visible", "scroll":
+	case "visible", "auto":
 		return false
 	default:
 		return true
