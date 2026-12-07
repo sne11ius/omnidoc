@@ -66,16 +66,14 @@ asserted on the emitted PDF, not on pixels. Routing SVG through the raster
 
 - **Round-trip verification is partial.** `TestSVGOutputRoundTripsThroughOwnParser` re-reads the
   emitted SVG through `pkg/internal/svg` and compares pixels, but skips fixtures that would measure a
-  READER gap rather than the writer. Of 35 core fixtures, 18 are pixel-compared and 17 skip:
-  10 emit `<image>` (9 `image-*` plus `inline-image`), 5 are `shading-*` (PDF shadings are not
-  self-describing upstream, so they take the sampled-`<image>` fallback and hit the same gap),
-  and 2 are `blend-*` (`mix-blend-mode` is not honored by the reader). Those paths are asserted
-  structurally instead. Implementing `<image>` in the reader would close 15 of the 17.
+  READER gap rather than the writer. Of 35 core fixtures, 33 are pixel-compared and 2 skip: the
+  `blend-*` pair (`mix-blend-mode` is not honored by the reader). The `image-*`, `inline-image`
+  and sampled `shading-*` fixtures round-trip since the reader draws `<image>`.
 
   `TestHTMLDocSVGShowcase` runs the same loop over all 45 pages of the htmldoc specimen against
-  the committed raster goldens, and hits the same wall: 8 of its pages embed an `<image>` and are
-  bounded loosely (`svgShowcasePagesWithRasterContent`). Those 8 tighten to the normal budget the
-  day the reader grows `<image>`.
+  the committed raster goldens. One page is bounded loosely (`svgShowcaseLoosePages`): page 22's
+  gradient that fades to `transparent` is interpolated in premultiplied alpha by the raster path
+  and unpremultiplied by the reader, so the re-read swatch passes through grey.
 
 - **A cross-backend antialiasing seam at gradient edges.** Measured on htmldoc page 39: the only
   pixels differing between a direct raster and the SVG round-trip are the single antialiased rows
@@ -87,16 +85,9 @@ asserted on the emitted PDF, not on pixels. Routing SVG through the raster
 
 ## Not implemented — the SVG READER (`pkg/internal/svg`)
 
-- **`<image>`**, which the writer now emits (for raster content, masks, and sampled shadings) and
-  the reader cannot draw. Verified by measurement: a document whose only content is a solid-blue
-  `<image>` rasterizes blank white.
-
-  This is the single highest-value gap to close. It blocks 15 of the 17 skipped round-trip
-  fixtures (see above), and it also silently breaks **masks on re-read**: `svgwrite` emits a
-  group's mask as `<mask mask-type="alpha">` wrapping an `<image>`, so on the way back in the
-  mask content renders as nothing, which SVG interprets as "masked out entirely" — a masked
-  element disappears rather than showing at partial coverage. The emitted markup is correct
-  (browsers render it), so this is a reader limitation, not a writer one.
+- **`<image>` with an external href.** `<image>` draws a PNG, JPEG, GIF or WebP picture, or an
+  SVG document, from a `data:` URI. A file or http(s) reference would need a resource loader the
+  SVG parser does not have; such an element is skipped with a `WithLogf` line.
 
 - **`<textPath>`** (44 corpus fixtures) — needs arc-length parameterization of a `render.Path`
   plus per-glyph tangent frames. `render.Vertices` (PR 5) gives tangents at *vertices*, not at an

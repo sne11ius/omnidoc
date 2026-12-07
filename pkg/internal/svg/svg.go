@@ -148,6 +148,7 @@ type Document struct {
 
 	root  *Group        // children of <svg>, transforms resolved
 	rootM render.Matrix // viewBox->viewport mapping (Identity without viewBox)
+	vb    *viewBox      // the root's viewBox, nil without one (for <image>)
 
 	intrinsic IntrinsicSize
 }
@@ -275,6 +276,7 @@ func ParseWithHost(data []byte, host *HostContext, logf func(string, ...any)) (*
 
 	if hasVB {
 		doc.rootM = viewBoxMatrix(vb, doc.WidthPt, doc.HeightPt, root.attrs["preserveAspectRatio"])
+		doc.vb = &vb
 	} else {
 		doc.rootM = render.Identity
 	}
@@ -517,7 +519,6 @@ var unsupportedElements = map[string]bool{
 	// separately (see textBuilder.walk), since the <text> walk never reaches
 	// buildNode for its children.
 	"tref":             true,
-	"image":            true,
 	"switch":           true,
 	"foreignObject":    true,
 	"svg":              true, // nested <svg>: viewport-establishing, not yet supported
@@ -850,6 +851,8 @@ func (b *sceneBuilder) buildNode(el *element, parentStyle Style, ctx *cascadeCtx
 		return b.buildUse(el, st, ctx)
 	case shapeElements[el.local]:
 		return b.buildShape(el, st)
+	case el.local == "image":
+		return b.buildImage(el, st, ctx)
 	case el.local == "linearGradient", el.local == "radialGradient", el.local == "pattern", el.local == "stop":
 		// Paint servers (and a gradient's <stop> children) are fully
 		// supported, but resolved out-of-band through the document index —

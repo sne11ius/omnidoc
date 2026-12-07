@@ -884,6 +884,21 @@ func (r *Renderer) groupUserBounds(node *svg.Group, warned *warnFlags) (bounds b
 				if x0, y0, x1, y1, got := dp.Bounds(); got {
 					add(x0, y0, x1, y1)
 				}
+			case *svg.Image:
+				if k == nil {
+					return
+				}
+				unit := &render.Path{}
+				unit.MoveTo(0, 0)
+				unit.LineTo(1, 0)
+				unit.LineTo(1, 1)
+				unit.LineTo(0, 1)
+				unit.Close()
+				if dp := render.TransformPath(unit, k.M.Mul(m)); dp != nil {
+					if x0, y0, x1, y1, got := dp.Bounds(); got {
+						add(x0, y0, x1, y1)
+					}
+				}
 			case *svg.Text:
 				if k == nil || len(k.Chars) == 0 {
 					return
