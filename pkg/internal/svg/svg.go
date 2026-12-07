@@ -521,7 +521,6 @@ var unsupportedElements = map[string]bool{
 	"tref":             true,
 	"switch":           true,
 	"foreignObject":    true,
-	"svg":              true, // nested <svg>: viewport-establishing, not yet supported
 	"animate":          true,
 	"animateTransform": true,
 	"animateMotion":    true,
@@ -853,6 +852,8 @@ func (b *sceneBuilder) buildNode(el *element, parentStyle Style, ctx *cascadeCtx
 		return b.buildShape(el, st)
 	case el.local == "image":
 		return b.buildImage(el, st, ctx)
+	case el.local == "svg":
+		return b.buildNestedSVG(el, st, ctx)
 	case el.local == "linearGradient", el.local == "radialGradient", el.local == "pattern", el.local == "stop":
 		// Paint servers (and a gradient's <stop> children) are fully
 		// supported, but resolved out-of-band through the document index —

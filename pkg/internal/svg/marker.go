@@ -100,7 +100,7 @@ type Marker struct {
 	// rect. It is true for the overwhelming majority of markers, since SVG2
 	// gives a <marker> the initial overflow "hidden" — the opposite default
 	// from most SVG elements — and false only when the marker's own
-	// resolved overflow is "visible"/"scroll" (see the resvg "nested.svg"
+	// resolved overflow is "visible"/"auto" (see the resvg "nested.svg"
 	// fixture's marker2, which sets overflow="visible"). The value comes
 	// from the marker's own CASCADED style (Style.WantsViewportClip), so
 	// style="overflow:visible" and an `overflow` stylesheet rule work, not

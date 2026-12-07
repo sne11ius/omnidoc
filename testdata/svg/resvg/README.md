@@ -934,6 +934,24 @@ output (as everywhere in this corpus), so the sweep still locks it against
 regression; the number is recorded here rather than papered over by widening
 the tolerance.
 
+## What shipped in the nested-svg tranche
+
+10 files vendored into `structure/svg/`: `nested-svg`, `deeply-nested-svg`,
+`nested-svg-with-rect`, `-with-viewBox`, `-with-rect-and-viewBox-1..3`,
+`-one-with-rect-and-one-with-viewBox`, and `-with-overflow-visible` /
+`-with-overflow-auto`. The last one settled a behaviour: `overflow: auto` on
+a viewport-establishing element does not clip (SVG treats it as visible),
+and `scroll` does; `Style.WantsViewportClip` had the two the other way round.
+
+Not vendored: the three `nested-svg-*percent*` files and
+`nested-svg-with-relative-width-and-height`. Percentages on the nested
+`<svg>` itself resolve, but every one of them also puts a percentage on a
+shape inside, and `shapePath` resolves shape percentages against 0 — a
+separate gap.
+
+Each golden was checked against resvg's reference PNG: only antialiased
+edges differ (at most 2.9% of pixels).
+
 ## What shipped in the writing-mode tranche (PR 8)
 
 19 files from `text/writing-mode/`, landing with the SVG vertical-text work
