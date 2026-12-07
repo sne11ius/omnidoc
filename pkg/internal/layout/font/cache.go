@@ -363,6 +363,13 @@ func fallbackScriptOf(r rune) (string, bool) {
 // including weighted real faces and families the bundle has no look-alike for), then
 // the bundled substitute. Caller holds c.mu.
 //
+// A real face comes before any look-alike: the candidates up to the first generic
+// keyword are tried for @font-face and Provider faces first, and only then is the
+// chain above walked. In "Segoe UI", "Inline" with Inline from @font-face and no
+// Segoe UI on the host, the text is set in Inline, as a browser does, not in Segoe
+// UI's bundled look-alike. A generic keyword ends that first pass, since it always
+// matches where it stands; without a real face the result is the same as before.
+//
 // When NO candidate resolves, it falls back to the bundled serif rather than reporting
 // a miss, because the caller's response to a miss is to skip the run — i.e. to render
 // no text at all. A list that names only families the host lacks ("Roboto", with no
@@ -370,12 +377,28 @@ func fallbackScriptOf(r rune) (string, bool) {
 // rather than a font one. Browsers substitute a default face here, and so do we; the
 // substitution is logged once per (list, style) because Resolve caches this result.
 func (c *FaceCache) resolveList(family string, style pkgfont.Style) (*pkgfont.Face, bool) {
-	for _, name := range splitFamilyList(family) {
+	names := splitFamilyList(family)
+	tried := 0 // candidates the first pass looked up for a real face
+	for _, name := range names {
+		if isGenericFamily(name) {
+			break
+		}
 		if face, ok := c.resolveFontFace(name, style); ok {
 			return face, true
 		}
 		if face, ok := c.resolveProvider(name, style); ok {
 			return face, true
+		}
+		tried++
+	}
+	for i, name := range names {
+		if i >= tried {
+			if face, ok := c.resolveFontFace(name, style); ok {
+				return face, true
+			}
+			if face, ok := c.resolveProvider(name, style); ok {
+				return face, true
+			}
 		}
 		if face, ok := pkgfont.LoadStandard(name, style); ok {
 			// Say so when a configured provider missed a concrete family: a

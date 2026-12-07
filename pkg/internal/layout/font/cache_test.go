@@ -432,3 +432,45 @@ func TestResolveFallbackListReachesFontFace(t *testing.T) {
 		t.Fatalf("loader called %d times after repeat, want 1 (list cached)", got)
 	}
 }
+
+// A real face named later in the list beats a bundled look-alike of an earlier
+// family: "Arial, Downloaded" draws in Downloaded (Pacifico), as a browser does on
+// a host without Arial, not in Arial's look-alike.
+func TestResolveListPrefersRealFaceOverLookAlike(t *testing.T) {
+	ttf, err := os.ReadFile(filepath.Join(fontsDir(), "webfont.ttf"))
+	if err != nil {
+		t.Fatalf("read fixture: %v", err)
+	}
+	advance := func(f *pkgfont.Face) float64 {
+		_, adv, ok := f.Glyph('m')
+		if !ok {
+			t.Fatal("no glyph for 'm'")
+		}
+		return adv
+	}
+	faces := []gcss.FontFace{{Family: "Downloaded", Sources: []gcss.FontSource{{URL: "d.ttf"}}}}
+	loader := &countingLoader{inner: resource.MapLoader{"d.ttf": {Data: ttf}}}
+	c := NewFaceCacheWithFonts(faces, loader, nil, nil)
+	want, ok := c.Resolve("Downloaded", pkgfont.Style{})
+	if !ok {
+		t.Fatal("Resolve(Downloaded) miss")
+	}
+	lookAlike, ok := pkgfont.LoadStandard("Arial", pkgfont.Style{})
+	if !ok || advance(lookAlike) == advance(want) {
+		t.Fatal("fixture cannot tell the look-alike from the downloaded face")
+	}
+	got, ok := c.Resolve("Arial, Downloaded", pkgfont.Style{})
+	if !ok || advance(got) != advance(want) {
+		t.Fatalf("Resolve(Arial, Downloaded) drew in the look-alike, want the downloaded face")
+	}
+	// A generic keyword before the real face still wins where it stands.
+	generic, ok := c.Resolve("sans-serif, Downloaded", pkgfont.Style{})
+	if !ok || advance(generic) == advance(want) {
+		t.Fatal("Resolve(sans-serif, Downloaded) skipped the generic keyword")
+	}
+	// Without a real face in the list, the look-alike stays the answer.
+	alone, ok := c.Resolve("Arial, sans-serif", pkgfont.Style{})
+	if !ok || advance(alone) != advance(lookAlike) {
+		t.Fatal("Resolve(Arial, sans-serif) no longer draws in Arial's look-alike")
+	}
+}
