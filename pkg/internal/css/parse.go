@@ -259,10 +259,10 @@ func (s *ruleScanner) skipComment() {
 func ParseDeclarations(body string) []Declaration {
 	body = stripComments(body)
 	var out []Declaration
-	// NOTE: the body is split naively on ';'. A value containing a literal
-	// semicolon (e.g. a data: URI in url(...)) will be split incorrectly; that is
-	// an accepted limitation for the CSS subset this engine targets.
-	for _, chunk := range strings.Split(body, ";") {
+	// A declaration ends at a top-level ';' (CSS Syntax 3 §5.4.6): one inside
+	// a () block or a string belongs to the value, as in the data: URI of
+	// url(data:font/woff2;base64,...).
+	for _, chunk := range splitTopLevel(body, ';') {
 		chunk = strings.TrimSpace(chunk)
 		if chunk == "" {
 			continue

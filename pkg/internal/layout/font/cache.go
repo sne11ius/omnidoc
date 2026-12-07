@@ -460,8 +460,19 @@ func (c *FaceCache) resolveFontFace(family string, style pkgfont.Style) (*pkgfon
 					continue
 				}
 				raw = b
+			case strings.HasPrefix(src.URL, "data:"):
+				// A data: URI carries its own bytes: decoded with or without a
+				// loader, as an inline image is (layout/css image.go).
+				b, _, err := resource.LoadDataURL(src.URL)
+				if err != nil {
+					// Not err itself: it quotes the whole URI, the font included.
+					c.logf("@font-face %q: malformed data: URI", family)
+					continue
+				}
+				raw = b
 			case src.URL != "":
 				if c.loader == nil {
+					c.logf("@font-face %q: no resource loader; cannot fetch %q", family, src.URL)
 					continue
 				}
 				b, _, err := c.loader.Load(context.Background(), src.URL)

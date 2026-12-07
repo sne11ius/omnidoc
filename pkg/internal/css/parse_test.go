@@ -129,6 +129,38 @@ func TestParseDeclarationsCommentInBody(t *testing.T) {
 	}
 }
 
+// A semicolon inside url() or a string is part of the value, not the end of
+// the declaration: a data: URI's ";base64" must survive.
+func TestParseDeclarationsSemicolonInValue(t *testing.T) {
+	decls := ParseDeclarations(`src: url(data:font/woff2;base64,AAAA); content: "a;b"; color: red`)
+	want := []Declaration{
+		{Property: "src", Value: "url(data:font/woff2;base64,AAAA)"},
+		{Property: "content", Value: `"a;b"`},
+		{Property: "color", Value: "red"},
+	}
+	if len(decls) != len(want) {
+		t.Fatalf("got %d declarations, want %d: %+v", len(decls), len(want), decls)
+	}
+	for i := range want {
+		if decls[i] != want[i] {
+			t.Errorf("decl %d = %+v, want %+v", i, decls[i], want[i])
+		}
+	}
+}
+
+// An @font-face whose src is a data: URI is captured, quoted or not.
+func TestParseFontFaceDataURL(t *testing.T) {
+	for _, src := range []string{`url(data:font/woff2;base64,AAAA)`, `url("data:font/woff2;base64,AAAA")`} {
+		sheet := Parse(`@font-face { font-family: "Inline"; src: ` + src + ` }`)
+		if len(sheet.FontFaces) != 1 || len(sheet.FontFaces[0].Sources) != 1 {
+			t.Fatalf("%s: got %+v, want one face with one source", src, sheet.FontFaces)
+		}
+		if got := sheet.FontFaces[0].Sources[0].URL; got != "data:font/woff2;base64,AAAA" {
+			t.Errorf("%s: URL = %q", src, got)
+		}
+	}
+}
+
 func TestParseDeclarationsExported(t *testing.T) {
 	decls := ParseDeclarations("fill: red; stroke-width: 2px ; bogus ; opacity: .5 !important")
 	if len(decls) != 3 {
