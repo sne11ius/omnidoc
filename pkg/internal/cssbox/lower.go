@@ -208,7 +208,7 @@ func lowerBlocks(blocks []docx.Block, r *style.Resolver, num *docx.Numbering, re
 // isPlainParagraph reports whether a block is a paragraph that lowers outside
 // a list (lowerBlocks' paragraph case).
 func isPlainParagraph(b docx.Block, num *docx.Numbering) bool {
-	return b.Paragraph != nil && !(b.Paragraph.Props.HasNum && num != nil)
+	return b.Paragraph != nil && (!b.Paragraph.Props.HasNum || num == nil)
 }
 
 // newFramed pairs a paragraph's lowered boxes with its formatting, noting the

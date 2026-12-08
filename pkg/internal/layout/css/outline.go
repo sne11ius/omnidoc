@@ -40,5 +40,5 @@ func numberOutline(root *cssbox.Box) map[*cssbox.Box]int {
 // dropped: they are invisible unless a line breaks at them, and an outline title
 // never breaks.
 func outlineTitle(b *cssbox.Box) string {
-	return boxwalk.CollapseSpaces(strings.ReplaceAll(boxwalk.RawText(b), "­", ""))
+	return boxwalk.CollapseSpaces(strings.ReplaceAll(boxwalk.RawText(b), "\u00ad", ""))
 }

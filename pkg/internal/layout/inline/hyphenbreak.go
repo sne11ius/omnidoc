@@ -124,7 +124,7 @@ func hyphenBreakBefore(glyphs []Glyph, i int) bool {
 	if wordInitial && (prev == '-' || prev == 0x2010) && ok && unicode.IsLetter(next) { // LB20.1
 		return false
 	}
-	if haveBefore && isHebrewLetter(before) && (prev == '-' || prev == 0x2010) && !(ok && isHebrewLetter(next)) { // LB21a
+	if haveBefore && isHebrewLetter(before) && (prev == '-' || prev == 0x2010) && (!ok || !isHebrewLetter(next)) { // LB21a
 		return false
 	}
 	return true
