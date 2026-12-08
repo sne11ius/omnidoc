@@ -26,7 +26,7 @@ func rasterSVG(t *testing.T, src string, opts ...OpenOption) *image.RGBA {
 	return img.(*image.RGBA)
 }
 
-func isRed(c color.RGBA) bool   { return c.R > 230 && c.G < 30 && c.B < 30 }
+func isRed(c color.RGBA) bool { return c.R > 230 && c.G < 30 && c.B < 30 }
 
 // The content of a <foreignObject> is laid out as HTML in its box, placed by
 // x/y and the element's transform, and clipped to the box unless overflow is
