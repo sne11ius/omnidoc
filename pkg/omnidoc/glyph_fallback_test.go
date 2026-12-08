@@ -94,13 +94,15 @@ func TestDOCXSquareFallsBackToRealGlyph(t *testing.T) {
 		t.Errorf("■ is %dpx tall at %dpt, want DejaVu's glyph (over half an em), in gold", h, squareSizePt)
 	}
 
-	// With no face that has it, ■ still draws: the synthetic bullet square.
+	// With no face that has it, ■ still draws: the synthetic bullet square,
+	// 0.315 em on a side (12.6px at 40pt). Fully gold rows at 72 DPI come to
+	// 11 to 13 depending on where the baseline falls, hence the range.
 	bare, err := OpenDOCXBytes(squaresDocx("Calibri", "■"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h := goldHeight(t, bare); h > squareSizePt*4/10 || h < squareSizePt*3/10 {
-		t.Errorf("last-resort ■ is %dpx tall, want the 0.35em synthetic square (~%dpx)", h, squareSizePt*35/100)
+	if h := goldHeight(t, bare); h > squareSizePt*35/100 || h < squareSizePt*25/100 {
+		t.Errorf("last-resort ■ is %dpx tall, want the 0.315em synthetic square (~%dpx)", h, squareSizePt*315/1000)
 	}
 }
 
