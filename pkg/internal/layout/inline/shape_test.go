@@ -94,3 +94,31 @@ func TestShapeAtomicRun(t *testing.T) {
 		t.Errorf("Advance = %v, want %v (atomic width)", glyphs[0].Advance, atom.WidthPt)
 	}
 }
+
+// TestSoftHyphen: U+00AD is invisible and zero-width inside a line, and a line may
+// break at it, which shows it as a hyphen on that line only.
+func TestSoftHyphen(t *testing.T) {
+	glyphs := Shape(layoutfont.NewFaceCache(), []Run{{Text: "ab\u00adcd", Family: "Arial", SizePt: 12}}, nil)
+	plain := Shape(layoutfont.NewFaceCache(), []Run{{Text: "abcd", Family: "Arial", SizePt: 12}}, nil)
+	if w, want := VisibleWidth(glyphs), VisibleWidth(plain); w != want {
+		t.Fatalf("width with soft hyphen = %v, want %v", w, want)
+	}
+	if ln := Break(glyphs, 100, 100); len(ln) != 1 || ln[0].Glyphs[2].Outline != nil {
+		t.Fatalf("a fitting line must keep the soft hyphen hidden: %d lines", len(ln))
+	}
+	lines := Break(glyphs, VisibleWidth(plain)*0.75, VisibleWidth(plain)*0.75)
+	if len(lines) != 2 {
+		t.Fatalf("want a break at the soft hyphen, got %d lines", len(lines))
+	}
+	end := lines[0].Glyphs[len(lines[0].Glyphs)-1]
+	if end.Outline == nil || end.Advance <= 0 || string(end.Runes) != "-" {
+		t.Errorf("line 1 must end in a visible hyphen, got %+v", end.Runes)
+	}
+	if glyphs[2].Outline != nil || glyphs[2].Advance != 0 {
+		t.Error("breaking must not change the shaped glyphs")
+	}
+	line, _ := BreakNext(glyphs, VisibleWidth(plain)*0.75)
+	if string(line[len(line)-1].Runes) != "-" || glyphs[2].Outline != nil {
+		t.Error("BreakNext must show the hyphen on a copy")
+	}
+}

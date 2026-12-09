@@ -26,9 +26,10 @@ import "unicode"
 //
 // Like a space, the opportunity is ORDINARY — taken greedily, not as a last resort —
 // and, unlike a space, it consumes nothing: the hyphen stays at the end of the line.
-// The soft hyphen U+00AD is also class BA, but breaking at it means inserting a
-// visible hyphen (CSS `hyphens: manual`), which this engine does not do, so it is not
-// an opportunity here. The non-breaking hyphen U+2011 is GL and never breaks.
+// The soft hyphen U+00AD is also class BA: it is invisible and zero-width unless a
+// line breaks at it, and then shows as a hyphen (CSS `hyphens: manual`, see
+// hideSoftHyphens and endAtSoftHyphen). The non-breaking hyphen U+2011 is GL and
+// never breaks.
 
 // breakAfterClass reports whether r is a hyphen or dash a line may break after: HY
 // (U+002D), or one of the BA dashes — U+058A ARMENIAN HYPHEN, U+2010 HYPHEN, U+2012
@@ -88,6 +89,10 @@ func firstRune(g Glyph) (rune, bool) {
 // because glyphs[i-1] ends in a hyphen or dash (see the rules above). i must be in
 // (0, len(glyphs)).
 func hyphenBreakBefore(glyphs []Glyph, i int) bool {
+	if isSoftHyphen(glyphs[i-1]) {
+		_, ok := firstRune(glyphs[i])
+		return ok || glyphs[i].Atomic != nil
+	}
 	// Text that carries Word's measured punctuation rule (Glyph.PunctBreaks, set by
 	// the DOCX lowering) breaks after hyphens by that rule instead, which differs from
 	// UAX #14: Word breaks "-1", for one. punctbreak.go decides for such glyphs.
@@ -151,4 +156,37 @@ func lastHyphenBreakBefore(glyphs []Glyph, idx, after int) int {
 		}
 	}
 	return -1
+}
+
+// isSoftHyphen reports whether g is a U+00AD SOFT HYPHEN.
+func isSoftHyphen(g Glyph) bool { return len(g.Runes) == 1 && g.Runes[0] == 0x00AD }
+
+// hideSoftHyphens makes every soft hyphen invisible and zero-width.
+func hideSoftHyphens(glyphs []Glyph) []Glyph {
+	for i := range glyphs {
+		if isSoftHyphen(glyphs[i]) {
+			glyphs[i].Outline, glyphs[i].Advance = nil, 0
+		}
+	}
+	return glyphs
+}
+
+// endAtSoftHyphen returns line with a trailing soft hyphen drawn as a hyphen, as a
+// copy, so the shared shaping result keeps it hidden for any later layout.
+func endAtSoftHyphen(line []Glyph) []Glyph {
+	n := len(line)
+	if n == 0 || !isSoftHyphen(line[n-1]) || line[n-1].Face == nil {
+		return line
+	}
+	outline, adv, ok := line[n-1].Face.Glyph('-')
+	if !ok {
+		return line
+	}
+	line = append([]Glyph(nil), line...)
+	g := &line[n-1]
+	g.Outline, g.Advance, g.Runes = outline, adv*g.SizePt, []rune{'-'}
+	if gid, ok := g.Face.GID('-'); ok {
+		g.GID = gid
+	}
+	return line
 }

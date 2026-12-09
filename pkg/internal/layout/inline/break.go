@@ -75,7 +75,7 @@ func Break(glyphs []Glyph, maxWidthPt, firstWidthPt float64) []Line {
 		}
 		keep := cur[:keepN]
 		rest := cur[restFrom:]
-		lines = append(lines, MakeLine(append([]Glyph(nil), keep...)))
+		lines = append(lines, MakeLine(endAtSoftHyphen(append([]Glyph(nil), keep...))))
 		cur = append([]Glyph(nil), rest...)
 		recount()
 		avail = maxWidthPt
@@ -166,7 +166,7 @@ func BreakNextWrap(glyphs []Glyph, widthPt float64, wrap bool) (line, rest []Gly
 		if dropBreaker {
 			return glyphs[:keepN], glyphs[keepN+1:]
 		}
-		return glyphs[:keepN], glyphs[keepN:]
+		return endAtSoftHyphen(glyphs[:keepN]), glyphs[keepN:]
 	}
 	// The whole remaining run fits (or is one overlong word): it is the line.
 	return glyphs, nil

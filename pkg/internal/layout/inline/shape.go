@@ -752,7 +752,7 @@ func ShapeContext(ctx context.Context, faces *layoutfont.FaceCache, runs []Run, 
 			}
 		}
 	}
-	return out
+	return hideSoftHyphens(out)
 }
 
 // invisibleRune reports whether r is a character that draws NOTHING even in a font
