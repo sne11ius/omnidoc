@@ -180,6 +180,21 @@ func specifiedFixedWidth(b *cssbox.Box) (float64, bool) {
 	return val, true
 }
 
+// specifiedFixedHeight is specifiedFixedWidth for the height: the content-box height
+// of a box with a fixed (non-auto, non-percentage) height, accounting for box-sizing.
+func specifiedFixedHeight(b *cssbox.Box) (float64, bool) {
+	u := b.Style.Height.Unit
+	if u == gcss.UnitAuto || u == gcss.UnitPercent {
+		return 0, false
+	}
+	val, _ := resolveLen(b.Style.Height, b.Style.FontSizePt, 0)
+	if b.Style.BoxSizing == "border-box" {
+		ed := usedEdges(b, 0)
+		val -= ed.pT + ed.pB + ed.bT + ed.bB
+	}
+	return max(val, 0), true
+}
+
 // horizontalEdges is the box's left+right padding + border width in points
 // (percentage padding is treated as 0 for measurement — a documented approximation).
 func horizontalEdges(b *cssbox.Box) float64 {

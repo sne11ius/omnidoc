@@ -88,9 +88,9 @@ func TestApplyDeclaration(t *testing.T) {
 
 func TestInitialSizingDefaults(t *testing.T) {
 	cs := initialStyle()
-	// min-* initial is 0px; max-* initial is "none" (modeled UnitAuto).
-	if cs.MinWidth != (Length{0, UnitPx}) || cs.MinHeight != (Length{0, UnitPx}) {
-		t.Errorf("initial min-width/min-height = %v/%v, want 0px/0px", cs.MinWidth, cs.MinHeight)
+	// min-* initial is auto; max-* initial is "none" (both modeled UnitAuto).
+	if cs.MinWidth.Unit != UnitAuto || cs.MinHeight.Unit != UnitAuto {
+		t.Errorf("initial min-width/min-height = %v/%v, want auto", cs.MinWidth, cs.MinHeight)
 	}
 	if cs.MaxWidth.Unit != UnitAuto || cs.MaxHeight.Unit != UnitAuto {
 		t.Errorf("initial max-width/max-height = %v/%v, want none (UnitAuto)", cs.MaxWidth, cs.MaxHeight)
@@ -168,8 +168,8 @@ func TestApplySizingDegradation(t *testing.T) {
 		t.Errorf("max-width after bogus = %v, want none (UnitAuto) preserved", cs.MaxWidth)
 	}
 	applyDeclaration(&cs, Declaration{Property: "min-width", Value: "-"})
-	if cs.MinWidth != (Length{0, UnitPx}) {
-		t.Errorf("min-width after bad value = %v, want 0px preserved", cs.MinWidth)
+	if cs.MinWidth.Unit != UnitAuto {
+		t.Errorf("min-width after bad value = %v, want auto preserved", cs.MinWidth)
 	}
 	// An invalid box-sizing keyword is dropped, default preserved.
 	applyDeclaration(&cs, Declaration{Property: "box-sizing", Value: "padding-box"})
@@ -199,8 +199,8 @@ func TestSizingNotInherited(t *testing.T) {
 	if childStyle.MaxWidth.Unit != UnitAuto {
 		t.Errorf("child max-width = %v, want none/UnitAuto (initial, not inherited 300px)", childStyle.MaxWidth)
 	}
-	if childStyle.MinWidth != (Length{0, UnitPx}) {
-		t.Errorf("child min-width = %v, want 0px (initial, not inherited)", childStyle.MinWidth)
+	if childStyle.MinWidth.Unit != UnitAuto {
+		t.Errorf("child min-width = %v, want auto (initial, not inherited)", childStyle.MinWidth)
 	}
 	if childStyle.BoxSizing != "content-box" {
 		t.Errorf("child box-sizing = %q, want content-box (initial, not inherited)", childStyle.BoxSizing)

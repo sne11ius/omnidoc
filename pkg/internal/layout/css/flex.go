@@ -707,11 +707,7 @@ func (e *Engine) flexMainSize(b *cssbox.Box, contentW float64, ax flexAxis) (flo
 		return contentW, true // row: the content width is always definite here
 	}
 	// column: main = height; definite only if an explicit non-auto, non-% height is set.
-	if b.Style.Height.Unit != gcss.UnitAuto && b.Style.Height.Unit != gcss.UnitPercent {
-		h, _ := resolveLen(b.Style.Height, b.Style.FontSizePt, 0)
-		return h, true
-	}
-	return 0, false
+	return specifiedFixedHeight(b)
 }
 
 // flexCrossSize returns the container inner CROSS size and whether it is definite. For a
@@ -723,13 +719,7 @@ func (e *Engine) flexCrossSize(b *cssbox.Box, contentW float64, ax flexAxis) (fl
 		return contentW, true // column: cross = width = content width (definite)
 	}
 	// row: cross = height; definite only if an explicit non-auto, non-% height is set.
-	if b.Style.Height.Unit != gcss.UnitAuto && b.Style.Height.Unit != gcss.UnitPercent {
-		h, _ := resolveLen(b.Style.Height, b.Style.FontSizePt, 0)
-		if h >= 0 {
-			return h, true
-		}
-	}
-	return 0, false
+	return specifiedFixedHeight(b)
 }
 
 // flexMainGap returns the main-axis gap: column-gap for a row, row-gap for a column.
@@ -929,10 +919,14 @@ func (e *Engine) usedMinMaxMain(ctx context.Context, container, it *cssbox.Box, 
 	} else {
 		maxMain, _ = resolveLen(maxL, it.Style.FontSizePt, 0)
 	}
-	// Minimum: an explicit min resolves directly. min:auto triggers the automatic
-	// minimum size (CSS Flexbox §4.5): the min-content size, capped by an explicit main
-	// size or max (the spec's min()). For row, the content min size is measureMinContent.
-	if minL.Unit == gcss.UnitAuto {
+	// Minimum: an explicit min resolves directly. min:auto (the initial value) triggers
+	// the automatic minimum size (CSS Flexbox §4.5): the min-content size, capped by an
+	// explicit main size or max (the spec's min()). For row, the content min size is
+	// measureMinContent. A scroll container's automatic minimum is 0.
+	switch {
+	case minL.Unit == gcss.UnitAuto && (it.Style.Overflow == "hidden" || it.Style.Overflow == "scroll" || it.Style.Overflow == "auto"):
+		minMain = 0
+	case minL.Unit == gcss.UnitAuto:
 		autoMin := e.mainMinContentSize(ctx, container, it, ax, availCross)
 		// Cap by a definite main size if smaller (a fixed-size item's auto-min is its size).
 		mainLen := it.Style.Width
@@ -948,7 +942,7 @@ func (e *Engine) usedMinMaxMain(ctx context.Context, container, it *cssbox.Box, 
 			autoMin = maxMain
 		}
 		minMain = autoMin
-	} else {
+	default:
 		minMain, _ = resolveLen(minL, it.Style.FontSizePt, 0)
 	}
 	return minMain, maxMain

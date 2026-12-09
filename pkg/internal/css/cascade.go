@@ -259,7 +259,7 @@ type ComputedStyle struct {
 
 	Width, Height Length // UnitAuto = "auto"
 
-	MinWidth, MaxWidth   Length // MinWidth: UnitPx zero = no min; MaxWidth: UnitAuto = "none" (no max)
+	MinWidth, MaxWidth   Length // MinWidth: UnitAuto = "auto" (0, or a flex item's automatic minimum); MaxWidth: UnitAuto = "none" (no max)
 	MinHeight, MaxHeight Length // same convention as the width pair
 	BoxSizing            string // "content-box" (default) | "border-box"
 
@@ -975,9 +975,9 @@ func initialStyle() ComputedStyle {
 		BackgroundAttach:   "scroll",
 		Width:              Length{Unit: UnitAuto},
 		Height:             Length{Unit: UnitAuto},
-		MinWidth:           Length{Unit: UnitPx},   // CSS initial min-width is 0
+		MinWidth:           Length{Unit: UnitAuto}, // CSS initial min-width is auto
 		MaxWidth:           Length{Unit: UnitAuto}, // models CSS "none" (no maximum)
-		MinHeight:          Length{Unit: UnitPx},   // CSS initial min-height is 0
+		MinHeight:          Length{Unit: UnitAuto}, // CSS initial min-height is auto
 		MaxHeight:          Length{Unit: UnitAuto}, // models CSS "none" (no maximum)
 		BoxSizing:          "content-box",
 		ObjectFit:          "fill", // CSS initial object-fit
