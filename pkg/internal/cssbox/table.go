@@ -219,6 +219,7 @@ func tableStyle(p docx.TableProps, logf func(string, ...any)) gcss.ComputedStyle
 	cs := gcss.InitialStyle()
 	cs.Display = "table"
 	cs.BorderCollapse = "collapse"
+	cs.WordTableBorders = true
 	switch {
 	case p.WidthDxa > 0:
 		cs.Width = pt(p.WidthDxa.Points())

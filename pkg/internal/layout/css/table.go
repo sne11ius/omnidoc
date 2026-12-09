@@ -360,7 +360,16 @@ func (e *Engine) layoutTable(ctx context.Context, b *cssbox.Box, contentW, conte
 	for _, gc := range g.cells {
 		cw := g.cellWidth(gc)
 		cellPos := &positionedContext{}
+		restore := func() {}
+		if g.collapse && !g.table.Style.WordTableBorders {
+			start, end := gc.col > 0, gc.col+gc.colSpan < len(g.cols)
+			if rtl {
+				start, end = end, start
+			}
+			restore = halveBorders(gc.box, gc.row > 0, end, gc.row+gc.rowSpan < len(g.rows), start)
+		}
 		res := e.layoutBlock(ctx, gc.box, cw, 0, 0, 0, &floatContext{cbLeft: 0, cbRight: cw}, cellPos, posCBOwner{isPage: true})
+		restore()
 		gc.frag = res.frag
 		// A cell is a BFC and its own positioned containing block; consume any relative
 		// descendants that bubbled out of the cell (so they paint in the cell's atom),
@@ -700,6 +709,26 @@ func (g *tableGrid) cellWidth(gc *gridCell) float64 {
 	}
 	w += float64(gc.colSpan-1) * g.spacingH
 	return w
+}
+
+// halveBorders lays a cell of a collapsing table out with half of each border it
+// shares with a neighbour, the part that lies inside it (CSS 2.1 section 17.6.2),
+// and returns the restore. Edges on the table's outside keep their full width: the
+// other half belongs to the table, which here ends at the cells. The collapsed
+// edges are painted from the full widths (buildCollapsedBorders).
+// ponytail: halves the cell's own border, not the resolved edge (the wider of the
+// two neighbours, section 17.6.2.1); differs only where neighbours disagree.
+func halveBorders(b *cssbox.Box, top, right, bottom, left bool) func() {
+	s := &b.Style
+	prev := [4]gcss.Length{s.BorderTopWidth, s.BorderRightWidth, s.BorderBottomWidth, s.BorderLeftWidth}
+	for i, w := range []*gcss.Length{&s.BorderTopWidth, &s.BorderRightWidth, &s.BorderBottomWidth, &s.BorderLeftWidth} {
+		if [4]bool{top, right, bottom, left}[i] {
+			w.Value /= 2
+		}
+	}
+	return func() {
+		s.BorderTopWidth, s.BorderRightWidth, s.BorderBottomWidth, s.BorderLeftWidth = prev[0], prev[1], prev[2], prev[3]
+	}
 }
 
 // rowBandHeight is the total height a cell spans = sum of its rows' heights + the

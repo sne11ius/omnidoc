@@ -393,6 +393,10 @@ type ComputedStyle struct {
 	// Table properties (CSS 2.1 §17).
 	// BorderCollapse: "separate" (initial) | "collapse". Inherited.
 	BorderCollapse string
+	// WordTableBorders keeps a collapsing table's cells at their full border widths,
+	// as Word lays them out (DOCX only), instead of the half CSS gives each cell.
+	// Not inherited.
+	WordTableBorders bool
 	// BorderSpacingH/V: the two axes of border-spacing in points (initial 0,0).
 	// Inherited; used only in border-collapse:separate.
 	BorderSpacingH, BorderSpacingV float64
