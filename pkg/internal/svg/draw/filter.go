@@ -124,6 +124,14 @@ func (r *Renderer) paintFilteredAlpha(dev render.Device, f *svg.Filter, m render
 	// a buffer whose pixel grid is aligned to the region. The graph runs
 	// there, and postM (the factored-out part) transforms the finished
 	// result back on the way out.
+	// A filter nested in another filter's source receives the outer filter's
+	// scratch device wrapped in a transformDevice. It runs in that scratch
+	// device's own grid: m is carried into it, and pre (the wrapper's change
+	// of basis) is applied to the source before this filter's own.
+	pre := render.Identity
+	for td, isTD := dev.(*transformDevice); isTD; td, isTD = dev.(*transformDevice) {
+		pre, m, dev = pre.Mul(td.m), m.Mul(td.m), td.Device
+	}
 	fs, ok := filterSpace(f, m, target, dev)
 	if !ok {
 		// No usable region: an objectBoundingBox filter on an element with
@@ -148,7 +156,7 @@ func (r *Renderer) paintFilteredAlpha(dev render.Device, f *svg.Filter, m render
 	src := dev.RenderOffscreen(fs.size, func(scratch render.Device) {
 		// The source is painted through filterM, so its pixels land in the
 		// region-aligned grid the primitives operate on.
-		r.paintInFilterSpace(scratch, fs, paintSource)
+		paintSource(&transformDevice{Device: scratch, m: pre.Mul(fs.deviceToFilter)})
 	})
 	warned.filterDepth--
 	if src == nil {
@@ -230,20 +238,6 @@ func (r *Renderer) paintFilteredThenClip(dev render.Device, clip *svg.ClipPath, 
 	}
 	dev.EndGroup(alpha, "", clipMask, softMask)
 	dev.Restore()
-}
-
-// paintInFilterSpace runs paintSource against scratch with the filter-space
-// transform in effect.
-//
-// paintSource closes over the ORIGINAL device matrix (it re-enters
-// paintShape/paintGroupBody/paintText with the accumulated matrix those
-// already hold), so the filter-space mapping cannot be threaded through it as
-// a parameter. It is instead applied as a device-level transform: the scratch
-// device is handed a wrapper that pre-multiplies every incoming path and
-// image placement by fs.deviceToFilter, which is exactly the change of basis
-// from the canvas grid to the region-aligned grid.
-func (r *Renderer) paintInFilterSpace(scratch render.Device, fs filterSpaceInfo, paintSource func(render.Device)) {
-	paintSource(&transformDevice{Device: scratch, m: fs.deviceToFilter})
 }
 
 // paintUnfiltered paints the filter's source directly onto dev at alpha,

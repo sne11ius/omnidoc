@@ -104,15 +104,3 @@ func (d *transformDevice) BuildLuminanceMask(size image.Point, alphaOnly bool, p
 		paint(&transformDevice{Device: scratch, m: d.m})
 	})
 }
-
-// RenderOffscreen paints through this same wrapper, so a NESTED filter inside
-// an already-filtered subtree composes both changes of basis rather than
-// losing the outer one.
-func (d *transformDevice) RenderOffscreen(size image.Point, paint func(dev render.Device)) *image.RGBA {
-	if paint == nil {
-		return d.Device.RenderOffscreen(size, nil)
-	}
-	return d.Device.RenderOffscreen(size, func(scratch render.Device) {
-		paint(&transformDevice{Device: scratch, m: d.m})
-	})
-}
