@@ -157,18 +157,16 @@ func TestUAEmphasisDefaults(t *testing.T) {
 	}
 }
 
-// The weight/slant keywords must be ones the cascade actually parses. The HTML spec
-// says "bolder" for <strong>, but this engine's font-weight is binary and rejects the
-// relative keywords, so "bolder" would be silently dropped and the emphasis would stay
-// invisible — the exact bug these rules fix. This pins the spelling.
+// The weight/slant keywords must be ones the cascade actually parses. The UA sheet
+// gives <strong> the HTML spec's "bolder"; were it dropped as invalid, the emphasis
+// would stay invisible — the bug these rules once fixed.
 func TestUAEmphasisUsesParsableKeywords(t *testing.T) {
-	if !uaStyle("strong").Bold {
-		t.Fatal("strong is not bold; the font-weight keyword in the UA sheet does not parse")
+	if s := uaStyle("strong"); !s.Bold || s.Weight != 700 {
+		t.Fatalf("strong: bold %v weight %d, want bold 700; the font-weight keyword in the UA sheet does not parse", s.Bold, s.Weight)
 	}
-	// Prove the guard is real: "bolder" does NOT parse, so it must not be used.
 	r := css.NewResolver([]css.OriginSheet{{Sheet: css.Parse("x { font-weight: bolder; }"), Origin: css.OriginUA}}, nil)
-	if r.ComputeRoot(&fakeElem{tag: "x"}).Bold {
-		t.Error("font-weight:bolder now parses; the UA sheet comment about it is stale")
+	if s := r.ComputeRoot(&fakeElem{tag: "x"}); !s.Bold || s.Weight != 700 {
+		t.Errorf("font-weight:bolder at the root: bold %v weight %d, want bold 700", s.Bold, s.Weight)
 	}
 }
 

@@ -3,6 +3,7 @@ package css
 import (
 	"context"
 	"image/color"
+	"math"
 	"strings"
 	"unicode"
 
@@ -239,7 +240,7 @@ func (e *Engine) layoutInline(ctx context.Context, b *cssbox.Box, contentW, cont
 		for gi := range line.Glyphs {
 			g := &line.Glyphs[gi]
 			if g.Nav != nil {
-				marks.add(g, x, ascentOfLine(line), placed)
+				marks.add(g, x, ascent, placed)
 			} else {
 				marks.end()
 			}
@@ -550,6 +551,7 @@ func (e *Engine) gatherInlineRunsIn(ctx context.Context, b *cssbox.Box, contentW
 				Text:            applyTextTransform(child.Text, child.Style.TextTransform),
 				Family:          child.Style.FontFamily,
 				Bold:            child.Style.Bold,
+				Weight:          child.Style.Weight,
 				Italic:          child.Style.Italic,
 				SizePt:          child.Style.FontSizePt,
 				Color:           child.Style.Color,
@@ -1083,9 +1085,87 @@ func (e *Engine) lineBox(b *cssbox.Box, line inline.Line) (height, ascent float6
 		}
 	}
 	if !st.FontLineMetrics {
-		return e.effectiveLineHeight(b, line), ascentOfLine(line)
+		h := e.effectiveLineHeight(b, line)
+		if lh, asc, ok := cssInlineLineBox(st, h, line); ok {
+			return lh, asc
+		}
+		return h, cssLineAscent(st, h, line)
 	}
 	return wordLineBox(st, line)
+}
+
+// cssInlineLineBox is the CSS line box of a line with an explicit line-height (CSS 2.1
+// section 10.8): every inline box has its own line-height (a unitless number times its
+// own font size; em and percentage compute to a length where declared and inherit as
+// that length, so they count as strutH) and sits on the baseline with its leading
+// split evenly above and below; the block's strut (its own font at strutH) takes part
+// like an inline box. The line reaches from the highest box top to the
+// lowest box bottom, the baseline at that top plus the largest above-baseline extent.
+// So a 22px run in a paragraph whose own font is 8px gets a 22px-sized line, not the
+// paragraph's. ok is false for "normal", a line with an atom above its text, or one
+// without text glyphs; the caller then keeps the block's own line height.
+func cssInlineLineBox(st gcss.ComputedStyle, strutH float64, line inline.Line) (height, ascent float64, ok bool) {
+	var factor float64
+	switch st.LineHeight.Unit {
+	case gcss.UnitNumber:
+		factor = st.LineHeight.Value
+	case gcss.UnitEm, gcss.UnitPercent, gcss.UnitPx, gcss.UnitPt:
+	default:
+		return 0, 0, false
+	}
+	if line.AtomAscentPt > line.AscentPt {
+		return 0, 0, false
+	}
+	var first *inline.Glyph
+	for i := range line.Glyphs {
+		if g := &line.Glyphs[i]; g.Atomic == nil && !g.Break && g.SizePt > 0 {
+			first = g
+			break
+		}
+	}
+	if first == nil {
+		return 0, 0, false
+	}
+	// Extents may be negative (a line-height below the font's height), so start below any.
+	above, below := math.Inf(-1), math.Inf(-1)
+	add := func(l, a, d float64) {
+		above = max(above, (l+a-d)/2)
+		below = max(below, (l-a+d)/2)
+	}
+	if st.FontSizePt > 0 {
+		k := st.FontSizePt / first.SizePt
+		add(strutH, first.AscentPt*k, first.DescentPt*k)
+	}
+	for i := range line.Glyphs {
+		g := &line.Glyphs[i]
+		if g.Atomic != nil || g.Break || g.SizePt <= 0 {
+			continue
+		}
+		l := strutH
+		if factor > 0 {
+			l = factor * g.SizePt
+		}
+		add(l, g.AscentPt, g.DescentPt)
+	}
+	// Halves of one line-height sum back to it exactly, not to it plus rounding noise.
+	height = above + below
+	if math.Abs(height-strutH) < 1e-9 {
+		height = strutH
+	}
+	return max(height, strutH), above, true
+}
+
+// cssLineAscent places the baseline of a CSS line of height h. With an explicit
+// line-height the leading, positive or negative, is split evenly above and below the
+// text (CSS 2.1 section 10.8.1, half-leading), so a line-height smaller than the font
+// lets the glyphs overflow both edges alike instead of the bottom only. "normal" keeps
+// the baseline at the text ascent (its leading is this engine's own factor), and so
+// does a line whose tallest atom reaches above the text.
+func cssLineAscent(st gcss.ComputedStyle, h float64, line inline.Line) float64 {
+	if st.LineHeight.Unit == gcss.UnitAuto || line.AtomAscentPt > line.AscentPt {
+		return ascentOfLine(line)
+	}
+	return (h + line.AscentPt - line.DescentPt) / 2
 }
 
 // wordLineBox lays a line out as Word does, against the font line metrics of the
@@ -1322,6 +1402,7 @@ func edgeRun(b *cssbox.Box, style *inline.InlineBoxStyle, edge inline.InlineEdge
 	return inline.Run{
 		Family:        b.Style.FontFamily,
 		Bold:          b.Style.Bold,
+		Weight:        b.Style.Weight,
 		Italic:        b.Style.Italic,
 		SizePt:        b.Style.FontSizePt,
 		InlineBox:     style,
@@ -1337,7 +1418,7 @@ func edgeRun(b *cssbox.Box, style *inline.InlineBoxStyle, edge inline.InlineEdge
 // leaves the line untruncated — a hard cut is honest, a substituted box glyph is not.
 func (e *Engine) ellipsisGlyphFor(b *cssbox.Box, line []inline.Glyph) (inline.Glyph, bool) {
 	family, size := b.Style.FontFamily, b.Style.FontSizePt
-	style := pkgfont.Style{Bold: b.Style.Bold, Italic: b.Style.Italic}
+	style := pkgfont.Style{Bold: b.Style.Bold, Italic: b.Style.Italic, Weight: b.Style.Weight}
 	col := inline.Color{R: b.Style.Color.R, G: b.Style.Color.G, B: b.Style.Color.B, A: b.Style.Color.A}
 	if col.A == 0 {
 		col.A = 0xff

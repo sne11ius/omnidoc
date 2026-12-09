@@ -2,6 +2,7 @@ package css
 
 import (
 	"context"
+	"math"
 	"sort"
 	"testing"
 
@@ -249,13 +250,16 @@ func TestInlineAnonBlockInheritedLineHeight(t *testing.T) {
 	// The inherited line-height:40px sets the EXACT inter-baseline stride. With the
 	// old auto fallback this would be metrics×1.15 (~the band TestInlineWrapping
 	// checks), never exactly 40.
+	// Within 1e-9: the baseline sits half the leading below the line top, a fraction that
+	// rounds differently added to 80 than to 120, so the stride is 40 to the last bit only
+	// by chance.
 	stride := anon.Lines[1].BaselineY - anon.Lines[0].BaselineY
-	if stride != 40 {
+	if math.Abs(stride-40) > 1e-9 {
 		t.Errorf("anon-block inter-baseline stride = %v, want 40 (inherited line-height:40px)", stride)
 	}
 	// Uniform across every line (the inherited value is constant).
 	for i := 2; i < len(anon.Lines); i++ {
-		if dy := anon.Lines[i].BaselineY - anon.Lines[i-1].BaselineY; dy != 40 {
+		if dy := anon.Lines[i].BaselineY - anon.Lines[i-1].BaselineY; math.Abs(dy-40) > 1e-9 {
 			t.Errorf("anon-block stride not constant: 40 then %v (line %d)", dy, i)
 		}
 	}

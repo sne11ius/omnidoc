@@ -30,6 +30,7 @@ type Run struct {
 	Text         string      // ignored when Break or Atomic != nil
 	Family       string      // resolved family name (e.g. "Arial")
 	Bold, Italic bool        // weight/slant request, resolved against the face cache
+	Weight       int         // CSS font-weight when known (font.Style.Weight); 0: from Bold
 	SizePt       float64     // em size in points
 	Color        color.RGBA  // zero-alpha => shaped opaque (the historical flat-engine fixup)
 	Break        bool        // hard line break: forces a new line, produces no glyphs
@@ -436,7 +437,7 @@ func ShapeContext(ctx context.Context, faces *layoutfont.FaceCache, runs []Run, 
 			out = append(out, Glyph{Advance: r.Atomic.WidthPt, Atomic: r.Atomic, Nav: r.Nav})
 			continue
 		}
-		style := pkgfont.Style{Bold: r.Bold, Italic: r.Italic}
+		style := pkgfont.Style{Bold: r.Bold, Italic: r.Italic, Weight: r.Weight}
 		face, ok := faces.Resolve(r.Family, style)
 		if !ok {
 			logf("layout: no font for family %q; skipping run", r.Family)

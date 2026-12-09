@@ -328,7 +328,7 @@ func (e *Engine) layoutFlex(ctx context.Context, b *cssbox.Box, contentW, conten
 		availCross = contentW
 	}
 	for i, it := range items {
-		sizings[i] = e.itemSizing(ctx, it, ax, innerMain, availCross)
+		sizings[i] = e.itemSizing(ctx, b, it, ax, innerMain, availCross)
 	}
 
 	// Main-axis gap (column-gap for row, row-gap for column) between adjacent items.
@@ -376,7 +376,7 @@ func (e *Engine) layoutFlex(ctx context.Context, b *cssbox.Box, contentW, conten
 	for li := range lines {
 		ln := &lines[li]
 		for i := ln.start; i < ln.end; i++ {
-			frags[i], crossSizes[i] = e.layoutFlexItem(ctx, items[i], ax, ln.usedMain[i-ln.start], availCross)
+			frags[i], crossSizes[i] = e.layoutFlexItem(ctx, b, items[i], ax, ln.usedMain[i-ln.start], availCross)
 		}
 	}
 
@@ -540,9 +540,24 @@ func (e *Engine) layoutFlex(ctx context.Context, b *cssbox.Box, contentW, conten
 		contentHeight += (crossGap + crossBetween) * float64(len(lines)-1)
 		contentHeight += crossLead
 	}
+	// A relatively positioned item keeps its flex placement and is offset at paint time,
+	// as a relative child in block flow is (layoutBlock): flagged positioned with its
+	// offset, bubbled to the stacking-context owner. cbH 0 as there: a % top/bottom
+	// degrades to 0.
+	var pending []pendingPos
+	for i, it := range items {
+		if frags[i] == nil || it.Position != cssbox.PosRelative {
+			continue
+		}
+		dx, dy := relativeOffset(it, contentW, 0)
+		frags[i].IsPositioned = true
+		frags[i].IsStackingContext = true
+		frags[i].RelOffsetX, frags[i].RelOffsetY = dx, dy
+		pending = append(pending, pendingPos{frag: frags[i]})
+	}
 	// NB: do NOT set interior.intrinsicWidth — that field shrink-to-fits a TABLE box;
 	// a flex container fills its containing-block width like a normal block.
-	return interior{children: frags, contentHeight: contentHeight}
+	return interior{children: frags, contentHeight: contentHeight, pendingPositioned: pending}
 }
 
 // resolvedAlign returns the effective cross-axis alignment for an item: align-self if it
@@ -853,9 +868,9 @@ func collectLines(sizings []flexItemSizing, wrap bool, innerMain, mainGap float6
 // from flexBaseSize (flex-basis: auto/content/percentage/length, CSS Flexbox §9.2); the
 // used min/max come from usedMinMaxMain (explicit min/max plus the §4.5 automatic
 // minimum); the hypothetical main size is the base clamped to [minMain, maxMain].
-func (e *Engine) itemSizing(ctx context.Context, it *cssbox.Box, ax flexAxis, innerMain, availCross float64) flexItemSizing {
-	base := e.flexBaseSize(ctx, it, ax, innerMain, availCross)
-	minMain, maxMain := e.usedMinMaxMain(ctx, it, ax, availCross)
+func (e *Engine) itemSizing(ctx context.Context, container, it *cssbox.Box, ax flexAxis, innerMain, availCross float64) flexItemSizing {
+	base := e.flexBaseSize(ctx, container, it, ax, innerMain, availCross)
+	minMain, maxMain := e.usedMinMaxMain(ctx, container, it, ax, availCross)
 	sz := flexItemSizing{
 		base:         base,
 		hypothetical: clampF(base, minMain, maxMain),
@@ -876,7 +891,7 @@ func (e *Engine) itemSizing(ctx context.Context, it *cssbox.Box, ax flexAxis, in
 // NOTE: for a column container, measureMaxContent returns a width, not a height —
 // using it as the column main-axis content base is a documented approximation for
 // slice 1; refine in 9b.
-func (e *Engine) flexBaseSize(ctx context.Context, it *cssbox.Box, ax flexAxis, innerMain, availCross float64) float64 {
+func (e *Engine) flexBaseSize(ctx context.Context, container, it *cssbox.Box, ax flexAxis, innerMain, availCross float64) float64 {
 	fb := it.Style.FlexBasis
 	switch fb.Unit {
 	case gcss.UnitAuto:
@@ -888,9 +903,9 @@ func (e *Engine) flexBaseSize(ctx context.Context, it *cssbox.Box, ax flexAxis, 
 			v, _ := resolveLen(mainLen, it.Style.FontSizePt, 0)
 			return v
 		}
-		return e.mainContentSize(ctx, it, ax, availCross)
+		return e.mainContentSize(ctx, container, it, ax, availCross)
 	case gcss.UnitContent:
-		return e.mainContentSize(ctx, it, ax, availCross)
+		return e.mainContentSize(ctx, container, it, ax, availCross)
 	case gcss.UnitPercent:
 		return innerMain * fb.Value / 100
 	default:
@@ -903,7 +918,7 @@ func (e *Engine) flexBaseSize(ctx context.Context, it *cssbox.Box, ax flexAxis, 
 // When min-(width|height) is auto, the automatic minimum size (CSS Flexbox §4.5)
 // applies: the item's min-content size, capped by a definite main-size property if
 // smaller, and capped by maxMain if maxMain >= 0.
-func (e *Engine) usedMinMaxMain(ctx context.Context, it *cssbox.Box, ax flexAxis, availCross float64) (minMain, maxMain float64) {
+func (e *Engine) usedMinMaxMain(ctx context.Context, container, it *cssbox.Box, ax flexAxis, availCross float64) (minMain, maxMain float64) {
 	minL, maxL := it.Style.MinWidth, it.Style.MaxWidth
 	if ax.vertical {
 		minL, maxL = it.Style.MinHeight, it.Style.MaxHeight
@@ -918,7 +933,7 @@ func (e *Engine) usedMinMaxMain(ctx context.Context, it *cssbox.Box, ax flexAxis
 	// minimum size (CSS Flexbox §4.5): the min-content size, capped by an explicit main
 	// size or max (the spec's min()). For row, the content min size is measureMinContent.
 	if minL.Unit == gcss.UnitAuto {
-		autoMin := e.mainMinContentSize(ctx, it, ax, availCross)
+		autoMin := e.mainMinContentSize(ctx, container, it, ax, availCross)
 		// Cap by a definite main size if smaller (a fixed-size item's auto-min is its size).
 		mainLen := it.Style.Width
 		if ax.vertical {
@@ -943,9 +958,9 @@ func (e *Engine) usedMinMaxMain(ctx context.Context, it *cssbox.Box, ax flexAxis
 // axis so the width/height choice is made in exactly one place: a row's main axis is
 // horizontal (max-content width), a column's is vertical (content height, measured by
 // laying the item out — see measureColumnMainContent).
-func (e *Engine) mainContentSize(ctx context.Context, it *cssbox.Box, ax flexAxis, availCross float64) float64 {
+func (e *Engine) mainContentSize(ctx context.Context, container, it *cssbox.Box, ax flexAxis, availCross float64) float64 {
 	if ax.vertical {
-		return e.measureColumnMainContent(ctx, it, availCross)
+		return e.measureColumnMainContent(ctx, container, it, availCross)
 	}
 	return e.measureMaxContent(ctx, it)
 }
@@ -955,30 +970,37 @@ func (e *Engine) mainContentSize(ctx context.Context, it *cssbox.Box, ax flexAxi
 // height at its widest reasonable measure, which for this engine's purposes is the
 // same laid-out height mainContentSize computes: a block's height does not shrink
 // further once its width is fixed.
-func (e *Engine) mainMinContentSize(ctx context.Context, it *cssbox.Box, ax flexAxis, availCross float64) float64 {
+func (e *Engine) mainMinContentSize(ctx context.Context, container, it *cssbox.Box, ax flexAxis, availCross float64) float64 {
 	if ax.vertical {
-		return e.measureColumnMainContent(ctx, it, availCross)
+		return e.measureColumnMainContent(ctx, container, it, availCross)
 	}
 	return e.measureMinContent(ctx, it)
 }
 
-// columnItemCrossWidth resolves the CROSS-axis (horizontal) measure a column flex
-// item is laid out at: its definite width when it has one, else its max-content
-// width. availCross, when >= 0, clamps the max-content result to the container's
-// inner cross size — an auto-width item must not be measured wider than the
-// container it sits in (a paragraph of prose has a max-content width equal to the
-// whole unwrapped string, which would otherwise overflow the container by a large
-// multiple and, worse, be the width its content height is measured at).
+// columnItemCrossWidth resolves the CROSS-axis (horizontal) border-box measure a
+// column flex item is laid out and measured at: its definite width when it has one;
+// else, when the item will be stretched (align stretch, the initial value), the inner
+// cross size less its margins, the width stretchFlexItem lays it out at, so its
+// content height is measured at the width it ends up with; else its max-content width
+// plus its own padding and border, clamped to availCross (an auto-width item must not
+// be measured wider than the container it sits in).
 //
 // A definite width of 0 is pathological; fall back to max-content rather than
 // laying out at zero width.
-func (e *Engine) columnItemCrossWidth(ctx context.Context, it *cssbox.Box, availCross float64) float64 {
+func (e *Engine) columnItemCrossWidth(ctx context.Context, container, it *cssbox.Box, availCross float64) float64 {
 	if it.Style.Width.Unit != gcss.UnitAuto && it.Style.Width.Unit != gcss.UnitPercent {
 		if v, _ := resolveLen(it.Style.Width, it.Style.FontSizePt, 0); v > 0 {
 			return v
 		}
 	}
-	w := e.measureMaxContent(ctx, it)
+	if availCross >= 0 && container != nil && resolvedAlign(container, it) == "stretch" {
+		ml, _ := resolveLen(it.Style.MarginLeft, it.Style.FontSizePt, availCross)
+		mr, _ := resolveLen(it.Style.MarginRight, it.Style.FontSizePt, availCross)
+		if w := availCross - ml - mr; w > 0 {
+			return w
+		}
+	}
+	w := e.measureMaxContent(ctx, it) + horizontalEdges(it)
 	if availCross >= 0 && w > availCross {
 		w = availCross
 	}
@@ -997,8 +1019,8 @@ func (e *Engine) columnItemCrossWidth(ctx context.Context, it *cssbox.Box, avail
 // known cross measure, then read back frag.H).
 //
 // Returns 0 if the item produces no fragment.
-func (e *Engine) measureColumnMainContent(ctx context.Context, it *cssbox.Box, availCross float64) float64 {
-	w := e.columnItemCrossWidth(ctx, it, availCross)
+func (e *Engine) measureColumnMainContent(ctx context.Context, container, it *cssbox.Box, availCross float64) float64 {
+	w := e.columnItemCrossWidth(ctx, container, it, availCross)
 	pos := &positionedContext{}
 	res := e.layoutBlock(ctx, it, w, 0, 0, 0,
 		&floatContext{cbLeft: 0, cbRight: w}, pos, posCBOwner{isPage: true})
@@ -1012,9 +1034,9 @@ func (e *Engine) measureColumnMainContent(ctx context.Context, it *cssbox.Box, a
 // fragment and its outer cross size. For a vertical (column) axis it delegates to
 // layoutFlexItemColumn; for a horizontal (row) axis, used main = content width and the
 // fragment height is the cross size.
-func (e *Engine) layoutFlexItem(ctx context.Context, it *cssbox.Box, ax flexAxis, usedMain, availCross float64) (*Fragment, float64) {
+func (e *Engine) layoutFlexItem(ctx context.Context, container, it *cssbox.Box, ax flexAxis, usedMain, availCross float64) (*Fragment, float64) {
 	if ax.vertical {
-		return e.layoutFlexItemColumn(ctx, it, usedMain, availCross) // column axis: cross = width, main = height
+		return e.layoutFlexItemColumn(ctx, container, it, usedMain, availCross) // column axis: cross = width, main = height
 	}
 	pos := &positionedContext{}
 	res := e.layoutBlock(ctx, it, usedMain, 0, 0, 0,
@@ -1034,8 +1056,8 @@ func (e *Engine) layoutFlexItem(ctx context.Context, it *cssbox.Box, ax flexAxis
 // container will stretch/shrink it — for now lay out at the item's own width if definite,
 // otherwise at its max-content width as the natural cross size). Returns the fragment and
 // its outer cross size (the width). The fragment's height is pinned to usedMain.
-func (e *Engine) layoutFlexItemColumn(ctx context.Context, it *cssbox.Box, usedMain, availCross float64) (*Fragment, float64) {
-	crossW := e.columnItemCrossWidth(ctx, it, availCross)
+func (e *Engine) layoutFlexItemColumn(ctx context.Context, container, it *cssbox.Box, usedMain, availCross float64) (*Fragment, float64) {
+	crossW := e.columnItemCrossWidth(ctx, container, it, availCross)
 	pos := &positionedContext{}
 	res := e.layoutBlock(ctx, it, crossW, 0, 0, 0,
 		&floatContext{cbLeft: 0, cbRight: crossW}, pos, posCBOwner{isPage: true})

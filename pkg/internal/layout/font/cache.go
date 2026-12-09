@@ -10,9 +10,11 @@ package font
 
 import (
 	"context"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -537,32 +539,99 @@ func (c *FaceCache) resolveFontFace(family string, style pkgfont.Style) (*pkgfon
 	return nil, false
 }
 
-// bestFirst orders @font-face entries so the one best matching style comes first:
-// exact weight+style, then a regular/unspecified entry, then the rest in source
-// order. This is a coarse match — full font-weight numeric matching is a deferral.
+// bestFirst orders @font-face entries so the one best matching style comes first,
+// by CSS Fonts 4 section 5.2: the slant first, then the weight. A weight inside an
+// entry's range matches exactly; otherwise, for a desired weight from 400 to 500 the
+// heavier entries up to 500 come first, then the lighter ones, then those above 500;
+// below 400 the lighter ones first; above 500 the heavier ones first. Ties keep
+// source order.
 func bestFirst(entries []gcss.FontFace, style pkgfont.Style) []gcss.FontFace {
-	wantBold := style.Bold
-	wantItalic := style.Italic
-	score := func(ff gcss.FontFace) int {
-		ffBold := ff.Weight == "bold" || ff.Weight == "700"
-		ffItalic := ff.Style == "italic" || ff.Style == "oblique"
-		s := 0
-		if ffBold == wantBold {
-			s += 2
+	want := style.CSSWeight()
+	type rank struct{ slant, class, dist int }
+	rankOf := func(ff gcss.FontFace) rank {
+		r := rank{}
+		if (ff.Style == "italic" || ff.Style == "oblique") != style.Italic {
+			r.slant = 1
 		}
-		if ffItalic == wantItalic {
-			s++
+		lo, hi := faceWeightRange(ff.Weight)
+		switch {
+		case want >= lo && want <= hi:
+			return r
+		case want >= 400 && want <= 500:
+			switch {
+			case lo > want && lo <= 500:
+				r.class, r.dist = 1, lo-want
+			case hi < want:
+				r.class, r.dist = 2, want-hi
+			default:
+				r.class, r.dist = 3, lo-want
+			}
+		case want < 400:
+			if hi < want {
+				r.class, r.dist = 1, want-hi
+			} else {
+				r.class, r.dist = 2, lo-want
+			}
+		default:
+			if lo > want {
+				r.class, r.dist = 1, lo-want
+			} else {
+				r.class, r.dist = 2, want-hi
+			}
 		}
-		return s
+		return r
+	}
+	less := func(a, b rank) bool {
+		if a.slant != b.slant {
+			return a.slant < b.slant
+		}
+		if a.class != b.class {
+			return a.class < b.class
+		}
+		return a.dist < b.dist
 	}
 	out := make([]gcss.FontFace, len(entries))
 	copy(out, entries)
-	// Insertion sort by DESCENDING score, stable (keeps source order within equal
-	// scores). Avoids sort.Slice/modernize friction; entry counts are tiny.
+	// Insertion sort, stable (keeps source order within equal ranks). Entry counts are tiny.
 	for i := 1; i < len(out); i++ {
-		for j := i; j > 0 && score(out[j]) > score(out[j-1]); j-- {
+		for j := i; j > 0 && less(rankOf(out[j]), rankOf(out[j-1])); j-- {
 			out[j], out[j-1] = out[j-1], out[j]
 		}
 	}
 	return out
+}
+
+// faceWeightRange reads an @font-face font-weight descriptor: "normal", "bold", one
+// number or a range of two ("100 900" in a variable font). Absent or unreadable: 400.
+func faceWeightRange(desc string) (int, int) {
+	num := func(s string) (int, bool) {
+		switch s {
+		case "normal":
+			return 400, true
+		case "bold":
+			return 700, true
+		}
+		f, err := strconv.ParseFloat(s, 64)
+		if err != nil || f < 1 || f > 1000 {
+			return 0, false
+		}
+		return int(math.Round(f)), true
+	}
+	parts := strings.Fields(desc)
+	if len(parts) == 2 {
+		lo, ok1 := num(parts[0])
+		hi, ok2 := num(parts[1])
+		if ok1 && ok2 {
+			if lo > hi {
+				lo, hi = hi, lo
+			}
+			return lo, hi
+		}
+	}
+	if len(parts) == 1 {
+		if w, ok := num(parts[0]); ok {
+			return w, w
+		}
+	}
+	return 400, 400
 }

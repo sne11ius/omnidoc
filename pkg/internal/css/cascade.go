@@ -125,6 +125,7 @@ type ComputedStyle struct {
 	FontFamily    string
 	FontSizePt    float64 // resolved to an absolute size (px treated 1:1 as pt for now)
 	Bold          bool
+	Weight        int // CSS font-weight 1-1000, 0 when never declared (then Bold decides). Inherited.
 	Italic        bool
 	LineHeight    Length // UnitAuto = "normal"
 	LineHeightMin Length // "at least" line-height floor (DOCX lineRule=atLeast). Zero = no floor. Inherited.
@@ -901,6 +902,7 @@ func inheritFrom(parent ComputedStyle) ComputedStyle {
 	cs.FontFamily = parent.FontFamily
 	cs.FontSizePt = parent.FontSizePt
 	cs.Bold = parent.Bold
+	cs.Weight = parent.Weight
 	cs.Italic = parent.Italic
 	cs.LineHeight = parent.LineHeight
 	cs.LineHeightMin = parent.LineHeightMin
@@ -1134,7 +1136,10 @@ func applyDeclaration(cs *ComputedStyle, d Declaration) {
 			cs.FontSizePt = l.Value // px:pt 1:1 for now; em/% resolution is the engine's job
 		}
 	case "font-weight":
-		cs.Bold = d.Value == "bold" || d.Value == "700" || d.Value == "800" || d.Value == "900"
+		if w, ok := fontWeight(d.Value, pkgfontWeight(cs.Weight, cs.Bold)); ok {
+			cs.Weight = w
+			cs.Bold = w >= 600
+		}
 	case "font-style":
 		cs.Italic = d.Value == "italic" || d.Value == "oblique"
 	case "line-height":
@@ -1942,4 +1947,53 @@ type TabStop struct {
 	Pos    float64
 	Align  string
 	Leader rune
+}
+
+// pkgfontWeight is the effective weight of a style that may carry only Bold.
+func pkgfontWeight(weight int, bold bool) int {
+	if weight > 0 && (weight >= 600) == bold {
+		return weight
+	}
+	if bold {
+		return 700
+	}
+	return 400
+}
+
+// fontWeight resolves a font-weight value against the inherited weight (CSS Fonts 4
+// section 2.2, bolder and lighter by the relative-weight table). ok is false for a
+// value that is not a weight, which leaves the inherited one.
+func fontWeight(value string, inherited int) (int, bool) {
+	switch v := strings.ToLower(strings.TrimSpace(value)); v {
+	case "normal":
+		return 400, true
+	case "bold":
+		return 700, true
+	case "bolder":
+		switch {
+		case inherited < 350:
+			return 400, true
+		case inherited < 550:
+			return 700, true
+		case inherited < 900:
+			return 900, true
+		}
+		return inherited, true
+	case "lighter":
+		switch {
+		case inherited < 100:
+			return inherited, true
+		case inherited < 550:
+			return 100, true
+		case inherited < 750:
+			return 400, true
+		}
+		return 700, true
+	default:
+		f, err := strconv.ParseFloat(v, 64)
+		if err != nil || f < 1 || f > 1000 {
+			return 0, false
+		}
+		return int(math.Round(f)), true
+	}
 }

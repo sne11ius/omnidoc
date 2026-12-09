@@ -215,7 +215,7 @@ func (e *Engine) textWidth(b *cssbox.Box, s string) float64 {
 
 // styleFor maps a box's computed weight/slant to a font.Style.
 func styleFor(b *cssbox.Box) font.Style {
-	return font.Style{Bold: b.Style.Bold, Italic: b.Style.Italic}
+	return font.Style{Bold: b.Style.Bold, Italic: b.Style.Italic, Weight: b.Style.Weight}
 }
 
 // attrIntOr returns the positive integer value of attribute key on b's replaced

@@ -70,12 +70,12 @@ func TestWritePDFLinksFromHTML(t *testing.T) {
 	}
 	data := writePDFBytesOpts(t, doc, PDFOptions{Logf: func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) }})
 	got := pdfLinks(t, data)
-	want := `p1 [57 209 356 230] https://example.com/a
-p1 [20 189 52 210] https://example.com/a
-p1 [20 159 102 180] -> p2 y=260
-p1 [20 269 59 290] -> p1 y=260
-p2 [138 239 188 260] -> p1 y=290
-p2 [20 269 59 290] -> p1 y=260
+	want := `p1 [57 209 356 231] https://example.com/a
+p1 [20 189 52 211] https://example.com/a
+p1 [20 159 102 181] -> p2 y=260
+p1 [20 269 59 291] -> p1 y=260
+p2 [138 239 188 261] -> p1 y=290
+p2 [20 269 59 291] -> p1 y=260
 `
 	if got != want {
 		t.Errorf("annotations:\n%s\nwant:\n%s", got, want)
@@ -103,7 +103,7 @@ func TestWritePDFLinksFromDOCX(t *testing.T) {
 	}
 	got := pdfLinks(t, writePDFBytes(t, doc))
 	want := `p1 [95 682 152 698] -> p2 y=697
-p1 [177 682 261 698] -> p1 y=660
+p1 [177 682 261 698] -> p1 y=658
 p1 [120 670 519 685] https://www.example.org/guidance/index.html
 p1 [72 657 128 673] https://www.example.org/guidance/index.html
 p2 [130 665 157 681] -> p1 y=720

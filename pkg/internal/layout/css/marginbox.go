@@ -52,7 +52,7 @@ func (e *Engine) appendMarginBoxes(items []layout.Item, g pageGeom, pageIndex, p
 			continue
 		}
 		cs := gcss.Stylesheet{}.ComputeMarginBox(mb.Decls, e.marginStyle())
-		run := inline.Run{Text: text, Family: cs.FontFamily, Bold: cs.Bold, Italic: cs.Italic, SizePt: cs.FontSizePt, Color: cs.Color}
+		run := inline.Run{Text: text, Family: cs.FontFamily, Bold: cs.Bold, Weight: cs.Weight, Italic: cs.Italic, SizePt: cs.FontSizePt, Color: cs.Color}
 		glyphs := inline.Shape(e.faces, []inline.Run{run}, e.logf)
 		w := 0.0
 		if len(glyphs) > 0 {
@@ -412,6 +412,7 @@ func (e *Engine) appendMarginText(items []layout.Item, text string, decls []gcss
 		Text:   text,
 		Family: cs.FontFamily,
 		Bold:   cs.Bold,
+		Weight: cs.Weight,
 		Italic: cs.Italic,
 		SizePt: cs.FontSizePt,
 		Color:  cs.Color,

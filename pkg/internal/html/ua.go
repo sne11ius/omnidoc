@@ -54,13 +54,12 @@ th { font-weight: bold; }
    Without these, <strong>/<b> and <em>/<i> inherited the surrounding weight and slant,
    so emphasis was structurally present — and survived conversion to Markdown — but was
    invisible in every rasterized format.
-   The spec says "bolder"/"smaller", but this engine's font-weight is the binary
-   bold/normal its four-style bundled families can express and its font-size takes a
-   length, so neither relative keyword parses: they would be dropped as invalid values
-   and the emphasis would stay invisible. "bold" is the honest spelling of what the
-   renderer can actually do. <small>/<big> are deliberately omitted rather than given a
-   hardcoded px size, which would be wrong at every font-size but the default. */
-strong, b { font-weight: bold; }
+   The spec's "bolder" resolves against the inherited weight (the cascade keeps
+   font-weight numeric), so <strong> in regular text is 700 and in bold text 900, as in
+   browsers. font-size still takes a length only, so "smaller" would not parse:
+   <small>/<big> are deliberately omitted rather than given a hardcoded px size, which
+   would be wrong at every font-size but the default. */
+strong, b { font-weight: bolder; }
 em, i, cite, var, dfn { font-style: italic; }
 u, ins { text-decoration: underline; }
 /* <mark>'s yellow highlight, per the HTML Standard's rendering section. It landed with

@@ -18,6 +18,22 @@ import (
 type Style struct {
 	Bold   bool
 	Italic bool
+	// Weight is the CSS font-weight (1-1000) when the caller knows it; 0 means
+	// "from Bold" (700 or 400). Bold stays the coarse flag the bundled faces and
+	// synthetic emboldening go by.
+	Weight int
+}
+
+// CSSWeight is the numeric weight to match @font-face entries against: Weight when
+// it is set and agrees with Bold (a caller that set only Bold wins), else 700 or 400.
+func (s Style) CSSWeight() int {
+	if s.Weight > 0 && (s.Weight >= 600) == s.Bold {
+		return s.Weight
+	}
+	if s.Bold {
+		return 700
+	}
+	return 400
 }
 
 // Provider resolves a font family + style to raw font-program bytes (sfnt/TrueType,
