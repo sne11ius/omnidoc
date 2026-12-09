@@ -640,9 +640,16 @@ func filterSpace(f *svg.Filter, m render.Matrix, target boundsFunc, dev render.D
 		return fs, false
 	}
 	// Grow by a pixel so an antialiased edge exactly on the boundary is not
-	// trimmed by the floor/ceil rounding.
-	visible = visible.Inset(-1)
-	fs.buffer = rect.Intersect(visible)
+	// trimmed by the floor/ceil rounding, and by the primitives' reach: a blur,
+	// erosion or offset carries off-canvas content onto the canvas, and a
+	// buffer cut at the canvas edge would treat that edge as the content's own.
+	// The reach is halved until the buffer fits maxFilterPixels.
+	for reach := math.Ceil(filterReach(f, sf, target)); ; reach = math.Floor(reach / 2) {
+		fs.buffer = rect.Intersect(visible.Inset(-1 - int(reach)))
+		if reach < 1 || fs.buffer.Dx()*fs.buffer.Dy() <= maxFilterPixels {
+			break
+		}
+	}
 	if fs.buffer.Empty() {
 		// Nothing of the region can reach the canvas. Report success with an
 		// empty buffer so the caller distinguishes this from "no region".
@@ -678,6 +685,28 @@ func filterSpace(f *svg.Filter, m render.Matrix, target boundsFunc, dev render.D
 		return fs, true
 	}
 	return fs, true
+}
+
+// filterReach is how far, in filter-space pixels, f's primitives together can
+// move content: three standard deviations of a blur, a morphology radius, an
+// offset. sf is the filter space's scale.
+func filterReach(f *svg.Filter, sf float64, target boundsFunc) float64 {
+	unit := sf
+	if f.PrimitiveUnits == "objectBoundingBox" {
+		if target == nil {
+			return 0
+		}
+		x0, y0, x1, y1, ok := target()
+		if !ok {
+			return 0
+		}
+		unit *= max(x1-x0, y1-y0)
+	}
+	reach := 0.0
+	for _, p := range f.Primitives {
+		reach += max(3*max(p.StdDevX, p.StdDevY), max(p.RadiusX, p.RadiusY), math.Abs(p.Dx)+math.Abs(p.Dy))
+	}
+	return reach * unit
 }
 
 // hullOf returns the axis-aligned integer hull of the rect (x0,y0)-(x1,y1)
