@@ -72,6 +72,8 @@ type Run struct {
 	// opening bracket that follows punctuation. Carried onto every glyph. False (the
 	// default, and what CSS asks for here) leaves spaces as the only opportunities.
 	PunctBreaks bool
+	// Kern applies the face's kerning between the run's glyphs (CSS font-kerning).
+	Kern bool
 	// InlineBox identifies the innermost non-replaced INLINE box (a <span>, <em>, <a>…)
 	// this run came from, or nil when the run's nearest box is the block itself. Like
 	// Underline it is carried opaquely onto every glyph (Glyph.InlineBox); the shaper
@@ -511,6 +513,10 @@ func ShapeContext(ctx context.Context, faces *layoutfont.FaceCache, runs []Run, 
 		// neighbours. runes carries the run's text once so segments can be sliced from
 		// it; skipTo lets the per-rune loop below jump past a segment already emitted.
 		runes := []rune(r.Text)
+		var kerned []float64
+		if r.Kern {
+			kerned = kernedAdvances(face, runes)
+		}
 		skipTo := 0
 		for ri := 0; ri < len(runes); ri++ {
 			// One check per shapeCancelStride runes. The between-runs check above
@@ -706,6 +712,9 @@ func ShapeContext(ctx context.Context, faces *layoutfont.FaceCache, runs []Run, 
 					// the tab-stop code above already trusts for exactly this purpose — so the
 					// character still separates its neighbours instead of collapsing the line.
 					outline, advEm, glyphFace = nil, spaceEm, face
+				}
+				if kerned != nil && glyphFace == face && ok {
+					advEm = kerned[ri]
 				}
 				g := base
 				g.Face = glyphFace

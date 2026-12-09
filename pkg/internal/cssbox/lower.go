@@ -465,6 +465,7 @@ func paragraphStyle(eff style.EffectiveParagraph) gcss.ComputedStyle {
 	// Word column does instead of pushing the table off the page.
 	cs.OverflowWrap = "anywhere"
 	cs.PunctBreaks = true
+	cs.FontKerning = "none" // Word kerns only runs that ask for it (w:kern)
 	applyLineHeight(&cs, eff)
 	return cs
 }

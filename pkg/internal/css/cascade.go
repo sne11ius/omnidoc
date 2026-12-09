@@ -163,6 +163,9 @@ type ComputedStyle struct {
 	// time by the inline formatting context. small-caps is approximated upstream as
 	// uppercase (true small-caps needs synthesized small capitals — deferred).
 	TextTransform string
+	// FontKerning is the CSS font-kerning: "auto" (initial) | "normal" | "none".
+	// Inherited. Anything but "none" applies the font's kerning.
+	FontKerning string
 	// Transform is the resolved CSS `transform` matrix, or the identity when the
 	// property is absent or "none". Not inherited. It is a PAINT-time effect: it does
 	// not change layout, and the box keeps the space it occupied untransformed
@@ -911,6 +914,7 @@ func inheritFrom(parent ComputedStyle) ComputedStyle {
 	cs.TextIndent = parent.TextIndent
 	cs.TextDecorationLine = parent.TextDecorationLine
 	cs.TextTransform = parent.TextTransform
+	cs.FontKerning = parent.FontKerning
 	cs.WhiteSpace = parent.WhiteSpace
 	cs.OverflowWrap = parent.OverflowWrap // CSS Text 3: overflow-wrap is inherited
 	cs.WordBreak = parent.WordBreak       // CSS Text 3: word-break is inherited
@@ -962,6 +966,7 @@ func initialStyle() ComputedStyle {
 		TextAlign:          "start",
 		TextDecorationLine: "none",
 		TextTransform:      "none",
+		FontKerning:        "auto",
 		Transform:          identityTransform(),
 		WhiteSpace:         "normal",
 		OverflowWrap:       "normal",
@@ -1188,6 +1193,11 @@ func applyDeclaration(cs *ComputedStyle, d Declaration) {
 		switch d.Value {
 		case "uppercase", "lowercase", "capitalize", "none":
 			cs.TextTransform = d.Value
+		}
+	case "font-kerning":
+		switch d.Value {
+		case "auto", "normal", "none":
+			cs.FontKerning = d.Value
 		}
 	case "transform":
 		// "none" and any unimplemented function (notably the 3D ones) leave the

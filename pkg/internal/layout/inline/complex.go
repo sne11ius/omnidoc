@@ -22,6 +22,7 @@ package inline
 // so draws exactly the visual order harfbuzz produced.
 
 import (
+	tt "github.com/benoitkugler/textlayout/fonts/truetype"
 	"github.com/benoitkugler/textlayout/harfbuzz"
 
 	pkgfont "github.com/nathanstitt/omnidoc/pkg/internal/font"
@@ -114,6 +115,45 @@ func shapeComplex(face *pkgfont.Face, text []rune) ([]shapedGlyph, bool) {
 		out[i], out[j] = out[j], out[i]
 	}
 	return out, true
+}
+
+// kernedAdvances returns each rune's advance in em with face's kerning applied, or
+// nil when face has no layout tables or the text does not shape to one glyph per
+// rune. Ligatures and contextual alternates are off, so the glyphs stay the ones
+// per-rune shaping draws.
+func kernedAdvances(face *pkgfont.Face, text []rune) []float64 {
+	otf, ok := face.OpenTypeFont()
+	if !ok || len(text) < 2 {
+		return nil
+	}
+	hbFace, ok := interface{}(otf).(harfbuzz.FaceOpentype)
+	upem := face.UnitsPerEm()
+	if !ok || upem <= 0 {
+		return nil
+	}
+	buf := harfbuzz.NewBuffer()
+	buf.AddRunes(text, 0, -1)
+	buf.GuessSegmentProperties()
+	buf.Props.Direction = harfbuzz.LeftToRight
+	buf.Shape(harfbuzz.NewFont(hbFace), kernOnly)
+	if len(buf.Info) != len(text) {
+		return nil
+	}
+	out := make([]float64, len(text))
+	for i, info := range buf.Info {
+		if int(info.Cluster) != i {
+			return nil
+		}
+		out[i] = float64(buf.Pos[i].XAdvance) / upem
+	}
+	return out
+}
+
+// kernOnly switches off the features that would change which glyph a rune gets.
+var kernOnly = []harfbuzz.Feature{
+	{Tag: tt.MustNewTag("liga"), End: harfbuzz.FeatureGlobalEnd},
+	{Tag: tt.MustNewTag("clig"), End: harfbuzz.FeatureGlobalEnd},
+	{Tag: tt.MustNewTag("calt"), End: harfbuzz.FeatureGlobalEnd},
 }
 
 // clusterFirstRune returns the first source rune of glyph i's cluster, or 0 when the
