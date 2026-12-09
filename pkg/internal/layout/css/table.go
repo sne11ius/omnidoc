@@ -54,7 +54,7 @@ func (g *tableGrid) cellAt(r, c int) *gridCell {
 type gridRow struct {
 	box    *cssbox.Box // the DisplayTableRow box (real or anonymous)
 	cells  []*gridCell // cells ORIGINATING in this row (not spanned into it)
-	height float64     // resolved row height (tallest non-spanning cell)
+	height float64     // resolved row height (its fixed height or tallest non-spanning cell)
 	y      float64     // y-offset of the row's top edge in the table content box
 }
 
@@ -388,9 +388,13 @@ func (e *Engine) layoutTable(ctx context.Context, b *cssbox.Box, contentW, conte
 		}
 	}
 
-	// Row natural heights = tallest non-spanning cell originating in the row.
+	// Row heights = the row's own fixed height or its tallest non-spanning cell,
+	// whichever is larger (CSS 2.1 section 17.5.3).
 	for _, gr := range g.rows {
 		h := 0.0
+		if gr.box != nil {
+			h, _ = specifiedFixedHeight(gr.box)
+		}
 		for _, gc := range gr.cells {
 			if gc.rowSpan == 1 && gc.frag != nil && gc.frag.H > h {
 				h = gc.frag.H

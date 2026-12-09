@@ -1234,3 +1234,26 @@ func TestRTLTablePaginates(t *testing.T) {
 		}
 	}
 }
+
+func TestTableRowHeightFromRowStyle(t *testing.T) {
+	body := layoutBody(t, `<table style="border-collapse:collapse"><tr style="height:60px"><td>x</td><td>y</td></tr></table>`, 200)
+	var cells []float64
+	var walk func(f *Fragment)
+	walk = func(f *Fragment) {
+		if len(f.Lines) > 0 {
+			cells = append(cells, f.H)
+		}
+		for _, c := range f.Children {
+			walk(c)
+		}
+	}
+	walk(body)
+	if len(cells) != 2 {
+		t.Fatalf("want 2 cells, got %d", len(cells))
+	}
+	for _, h := range cells {
+		if h != 60 {
+			t.Errorf("cell height should take the row's height: 60px; got %v", h)
+		}
+	}
+}
